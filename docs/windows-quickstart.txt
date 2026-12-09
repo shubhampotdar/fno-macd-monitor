@@ -1,0 +1,37 @@
+MACD MONITOR - HOW TO USE (WINDOWS)
+===================================
+
+FIRST TIME
+1. Put "MACD Monitor.exe" somewhere easy, for example on the Desktop.
+2. Double-click it.
+3. Windows may show a blue box saying "Windows protected your PC".
+   Click "More info", then "Run anyway". This happens only once.
+4. The dashboard opens in your web browser. The first start of each day
+   takes about 2 minutes while it downloads price data.
+5. Click "Turn on alerts" at the top of the dashboard.
+6. At the bottom of the dashboard, tick "Start automatically when Windows
+   starts" so you never have to open it by hand.
+
+EVERY DAY
+- At the top are two big tabs: "Bullish" (buy setups) and "Bearish"
+  (sell/short setups). Each has six range tabs for where the 1 Hour MACD
+  sat at the crossover: 0 to -1 (bullish) / 0 to +1 (bearish), -10 to +10,
+  and +/-0.3%, 0.5%, 3%, 5% of the share price.
+- Keep the computer on during market hours (9:15 am to 3:30 pm).
+  The app stops the computer from going to sleep during those hours.
+- When a stock meets all the conditions, a pop-up appears in the corner of
+  the screen with the stock, entry, stop loss and target.
+- Double-clicking "MACD Monitor.exe" again just reopens the dashboard.
+
+TO STOP IT
+- Click "Quit app" at the bottom of the dashboard.
+
+IF SOMETHING LOOKS WRONG
+- A red banner at the top means scanning has stalled. Click "Quit app",
+  then double-click "MACD Monitor.exe" again.
+- Settings, alert history and the log (monitor.log) are in:
+  %LOCALAPPDATA%\MACD Monitor
+  (paste that into the File Explorer address bar)
+
+This is a rule-based scanner for research, not investment advice.
+Check the chart on your own trading platform before placing an order.

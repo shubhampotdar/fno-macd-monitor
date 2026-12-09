@@ -1,0 +1,17 @@
+# Build output (attach the zips to a GitHub Release instead of committing them)
+dist/
+
+# Local runtime data, if MACD_DATA_DIR points inside the repo
+.data/
+*.log
+
+# Secrets
+.env
+.dashboard-password
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/

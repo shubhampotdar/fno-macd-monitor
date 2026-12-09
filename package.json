@@ -1,0 +1,17 @@
+{
+  "name": "fno-macd-monitor",
+  "version": "3.0.0",
+  "description": "Live multi-timeframe MACD crossover scanner for NSE F&O stocks, with desktop alerts and a dashboard.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "bun": ">=1.1"
+  },
+  "scripts": {
+    "start": "bun src/main.js",
+    "dev": "bun --watch src/main.js",
+    "test": "bun test",
+    "build": "bash scripts/build.sh"
+  }
+}

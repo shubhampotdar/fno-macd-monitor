@@ -1,0 +1,126 @@
+# Strategy
+
+The monitor looks for positional setups where a fresh MACD crossover on the 1-hour chart
+agrees with the trend on the 4-hour, 2-day and weekly charts. Everything below is
+implemented in [src/analyzer.js](../src/analyzer.js); numbers in `code` are defaults from
+[src/config.js](../src/config.js).
+
+MACD is 12, 26, 9 on closing prices. A **green histogram** means the MACD line is above
+its signal line; a **red histogram** means it is below.
+
+## 1. Universe
+
+Every single-stock underlying in NSE's current F&O lot-size file (about 220 stocks),
+regardless of sector. If NSE can't be reached, the last saved list is used, then the
+list bundled in [data/fno-universe.tsv](../data/fno-universe.tsv).
+
+## 2. Exclusions
+
+A stock is skipped, on both sides, if any of these hold:
+
+| Rule | Test |
+| --- | --- |
+| Penny stock | Price below ₹50 |
+| Illiquid | Median daily traded value below ₹25 Cr over the last 20 sessions |
+| Circuit-type move | A daily move of 9.5% or more, either way, in the last 10 sessions |
+| News or irregular spike | In the last 10 sessions: a daily move more than 4.5% (and 3 standard deviations) away from Nifty's that day on 2.5× normal volume; or an opening gap more than 5% away from Nifty's; or a 2-day move more than 9% away from Nifty's |
+| Whipsaw | 8 or more 1H MACD crossovers in the last 10 sessions |
+| Too volatile | Daily ATR above 5% of price |
+
+Moves are measured **relative to Nifty**, so a stock that simply rose with a market-wide
+rally isn't mistaken for news.
+
+Price data isn't adjusted for demergers. A one-day move below −35% or above +60% is
+treated as a corporate action: only history after it is used, and the stock is skipped
+until there is enough clean history for the weekly MACD.
+
+## 3. Confluence
+
+| | ▲ Bullish | ▼ Bearish |
+| --- | --- | --- |
+| 1 hour | MACD crosses **above** its signal line | MACD crosses **below** its signal line |
+| 4 hour | Histogram green | Histogram red |
+| 2 day | Histogram green | Histogram red |
+| Weekly | Histogram green | Histogram red |
+
+- **Fresh crossover:** the 1H cross happened within the last `7` hourly bars (about one
+  session) and is still on the same side.
+- **All four together:** all four conditions must hold at the same time. In live
+  scanning they must also hold on **two consecutive scans** before an alert fires, so a
+  condition that flickers on a still-forming candle doesn't count.
+- **Candles:** 4H candles follow NSE sessions (09:15–13:15 and 13:15–15:30). 2-day
+  candles pair consecutive trading days. The current week's candle counts while it is
+  still forming.
+
+### Bands
+
+Each side is reported in six bands, by where the 1H MACD sat at the crossover:
+
+| Band | ▲ Bullish | ▼ Bearish |
+| --- | --- | --- |
+| Rupees, tight | 0 to −1 (crossed below zero) | 0 to +1 (crossed above zero) |
+| Rupees, wide | −10 to +10 | −10 to +10 |
+| % of price | ±0.3%, ±0.5%, ±3%, ±5% | ±0.3%, ±0.5%, ±3%, ±5% |
+
+The percentage bands use MACD ÷ closing price × 100 at the crossover candle. Across
+6,500 recent 1H crossovers, MACD was typically 0.4% of the price: about 57% fall within
+±0.5% and over 99% within ±3%. So ±0.3% and ±0.5% are selective, while ±3% and ±5% act
+almost like "any crossover". The rupee bands favour low-priced stocks, because MACD
+scales with price.
+
+## 4. Trade plan
+
+| | ▲ Bullish | ▼ Bearish |
+| --- | --- | --- |
+| Entry | Buy above a trigger 0.1% over the high of the last three 1H candles | Sell below a trigger 0.1% under the low of the last three 1H candles |
+| Breakout / breakdown | If a 60-day or 52-week high is within one daily ATR above, the trigger moves just above it | If a 60-day or 52-week low is within one daily ATR below, the trigger moves just below it |
+| Stop loss | Below the low of the 1H pullback the MACD crossed out of, less 0.1 ATR | Above the high of the 1H bounce the MACD crossed out of, plus 0.1 ATR |
+| Minimum stop | 0.6 ATR from entry | 0.6 ATR from entry |
+| Targets | Entry + 2R and + 3R | Entry − 2R and − 3R |
+
+A stop wider than `3` daily ATRs makes the setup not tradeable.
+
+**Setup types:**
+
+- **Breakout / Breakdown:** closed beyond the prior 20-session high (or low), or the
+  trigger was moved to a 60-day or 52-week level.
+- **Continuation:** within 3% of the 20-session extreme, on the right side of the 20-day EMA.
+- **Pullback:** on the right side of the 50-day EMA.
+- **Pullback beyond the 50-DEMA:** everything else.
+
+**Invalidation:**
+
+- **Before entry:** the 1H MACD crosses back, or the trigger isn't hit within 2 sessions.
+- **After entry:** an hourly close beyond the stop, or the 4H histogram flipping colour
+  while price is on the wrong side of the entry.
+
+## 5. Score and sizing
+
+Score out of 100, mirrored for the bearish side:
+
+| Component | Points | ▲ Bullish rewards | ▼ Bearish rewards |
+| --- | --- | --- | --- |
+| Volume | 20 | Today's volume pace and the 5-day average vs the 20-day average | same |
+| Trend | 15 | Price above the 20, 50 and 200-day EMAs, 20 above 50 | Price below them, 20 below 50 |
+| MACD quality | 20 | 4H, 2D, weekly histograms rising; weekly MACD above zero; weekly cross confirmed on a completed week | Histograms falling; weekly MACD below zero; weekly bearish cross confirmed |
+| Relative strength | 15 | Beating Nifty over 20 and 60 sessions | Lagging Nifty |
+| Room | 15 | Distance to the next 60-day or 52-week high, in R | Distance to the next low |
+| Stop width | 15 | Stop between 0.6 and 1.8 daily ATR | same |
+
+| Tier | Score | Risk per trade | Alerts |
+| --- | --- | --- | --- |
+| High conviction | 70+ (and volume at or above normal) | 1% of capital | Yes |
+| Medium risk | 55–69 | 0.75% | Yes |
+| Low risk | below 55, or stop wider than 3 ATR | 0.5% | Shown on the dashboard only |
+
+## Statuses on the dashboard
+
+| Status | Meaning |
+| --- | --- |
+| Live signal | All conditions met and the crossover is inside this band |
+| Coming up | 4H, 2D and weekly agree; the 1H MACD is inside the band and closing in on its signal line |
+| 1H cross outside band | All conditions met, but the crossover happened outside this band |
+| Aligned | 4H, 2D and weekly agree and the 1H is already on the same side, but the crossover isn't fresh |
+| Aligned, 1H on the other side | 4H, 2D and weekly agree; the 1H hasn't crossed yet |
+| Not aligned | The higher timeframes don't agree |
+| Excluded | Failed a Step 2 rule (the reason is shown) |

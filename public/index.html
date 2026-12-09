@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>F&amp;O MACD Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: a desk monitor. Status bar, signal tickets, a "coming up" ladder, the alert tape, then the full board. */
+:root{
+  --bg:#F3F6F7; --surface:#FFFFFF; --ink:#14212B; --muted:#56666F; --line:#D9E1E5; --soft:#E9EFF1;
+  --accent:#0E5A6E; --bull:#1A8576; --bear:#C73E3E; --warn:#9A6512; --flash:#FFF4D6;
+  --hu:#26A69A; --hw:#9ED3CB; --dw:#F4B4B4; --dn:#E25555;
+  --f-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-body:"Inter",-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0D1418; --surface:#141F25; --ink:#E2EAEE; --muted:#95A6AF; --line:#24343D; --soft:#1A2830;
+  --accent:#62B6CB; --bull:#3DC1AD; --bear:#FF6E6E; --warn:#E4AC48; --flash:#3A3420;
+  --hu:#2FB8AA; --hw:#2C6A64; --dw:#7A3B3B; --dn:#F06262; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14.5px/1.5 var(--f-body)}
+.bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+.bar-in{max-width:1240px;margin:0 auto;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.brand{font:800 18px var(--f-display);letter-spacing:-.01em;margin-right:auto}
+.mkt{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--f-body);padding:4px 10px;border-radius:999px;background:var(--soft);color:var(--muted)}
+.mkt i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.mkt.open{color:var(--bull)} .mkt.open i{animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.meta{font:500 12.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.meta b{color:var(--ink);font-weight:600}
+button{font:600 13px var(--f-body);border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);padding:7px 12px;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-block:22px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1fr);gap:34px}
+.wrap>*{min-width:0}
+h2{font:700 20px var(--f-display);margin:0;letter-spacing:-.01em}
+.sec-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px;margin-bottom:12px}
+.sec-h p{margin:0;color:var(--muted);font-size:13px}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.up{color:var(--bull)} .dn{color:var(--bear)}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:2px}
+.tile b{font:600 26px var(--f-mono);line-height:1.1}
+.tile span{font-size:12.5px;color:var(--muted)}
+.tile.sig{border-color:var(--bull)} .tile.sig b{color:var(--bull)}
+.banner{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:12px 14px;color:var(--muted);font-size:13.5px}
+.banner[hidden]{display:none}
+.banner.warn{border-color:var(--bear);color:var(--ink);background:color-mix(in srgb, var(--bear) 8%, var(--surface))}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:12px;min-width:0}
+.card.new{animation:flash 2.5s ease-out 3}
+@keyframes flash{0%{background:var(--flash)}100%{background:var(--surface)}}
+.card-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.card-h h3{margin:0;font:800 19px var(--f-display)}
+.card-h p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.px{text-align:right}
+.px b{font:600 17px var(--f-mono);display:block}
+.pill{display:inline-block;font:600 11px var(--f-body);padding:2px 8px;border-radius:999px;white-space:nowrap}
+.pill.forming{background:var(--flash);color:var(--warn)}
+.pill.confirmed{background:var(--bull);color:var(--bg)}
+.pill.faded{background:var(--soft);color:var(--muted);text-decoration:line-through}
+.pill.tier{background:var(--soft);color:var(--accent)}
+.pill.wide{background:var(--soft);color:var(--bear)}
+.tfs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.tf{background:var(--soft);border-radius:7px;padding:6px 6px 4px;min-width:0}
+.tf-t{display:flex;justify-content:space-between;font:700 11px var(--f-display)}
+.tf-t span{font:600 10px var(--f-body)}
+.spark{width:100%;height:24px;display:block}
+.spark .zl{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.spark .hu{fill:var(--hu)}.spark .hw{fill:var(--hw)}.spark .dw{fill:var(--dw)}.spark .dn{fill:var(--dn)}
+.lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.lv div{padding:7px 9px;border-right:1px solid var(--line);min-width:0}
+.lv div:last-child{border-right:0}
+.lv dt{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;font-weight:600}
+.lv dd{margin:0;font:600 14px var(--f-mono)}
+.card .foot{font-size:12px;color:var(--muted)}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:22px;color:var(--muted);text-align:center}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:var(--surface)}
+td{padding:8px 11px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right}
+.sym{font:700 14px var(--f-display)}
+.meter{width:120px;height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.dots{display:inline-flex;gap:4px}
+.dots i{width:22px;height:16px;border-radius:4px;font:600 9px/16px var(--f-mono);text-align:center;font-style:normal}
+.dots i.g{background:var(--hu);color:#fff}
+.dots i.r{background:var(--soft);color:var(--muted)}
+.st{font:600 11.5px var(--f-body)}
+.st.signal{color:var(--bull)} .st.coming{color:var(--accent)} .st.excluded{color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+input,select{font:500 14px var(--f-body);padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px}
+.two>section{min-width:0}
+.toast{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9;background:var(--ink);color:var(--bg);border-radius:10px;padding:12px 16px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:min(420px,calc(100vw - 32px))}
+.toast[hidden]{display:none}
+.sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:-22px}
+.side{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--muted);font:800 17px var(--f-display);letter-spacing:-.01em}
+.side .sym-mark{font-size:20px;line-height:1}
+.side b{display:inline-block;min-width:26px;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--muted);font:600 13px var(--f-mono);text-align:center}
+.side-bull.on{border-color:var(--bull);color:var(--bull);background:color-mix(in srgb, var(--bull) 9%, var(--surface))}
+.side-bear.on{border-color:var(--bear);color:var(--bear);background:color-mix(in srgb, var(--bear) 9%, var(--surface))}
+.side-bull b.hot{background:var(--bull);color:var(--bg)} .side-bear b.hot{background:var(--bear);color:var(--bg)}
+.sym-mark{font-weight:900}
+body[data-side="bear"] .tab.on{border-bottom-color:var(--bear)}
+body[data-side="bear"] .tab b.hot{background:var(--bear)}
+body[data-side="bear"] .tile.sig{border-color:var(--bear)} body[data-side="bear"] .tile.sig b{color:var(--bear)}
+.pill.side-pill-bull{background:var(--bull);color:var(--bg);font-weight:800} .pill.side-pill-bear{background:var(--bear);color:var(--bg);font-weight:800}
+.card-bear{border-left:4px solid var(--bear)} .card-bull{border-left:4px solid var(--bull)}
+.meter-bear i{background:var(--bear)}
+.dots i.rd{background:var(--dn);color:#fff}
+.st.signal.st-bear{color:var(--bear)}
+@media (max-width:480px){.side{font-size:15px;padding:10px}}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin-bottom:-18px}
+.tab{background:transparent;color:var(--muted);border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 14px 9px;font:600 14px var(--f-body)}
+.tab:hover{color:var(--ink)}
+.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+.tab b{display:inline-block;min-width:22px;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--muted);font:600 12px var(--f-mono);text-align:center}
+.tab b.hot{background:var(--bull);color:var(--bg)}
+.appctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:13.5px}
+.appctl[hidden]{display:none}
+.appctl label{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.appctl label[hidden]{display:none}
+.appctl input{width:16px;height:16px;padding:0}
+.disc{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;max-width:90ch}
+@media (max-width:860px){.two{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles .tile:first-child{grid-column:1/-1}}
+@media (max-width:480px){.lv{grid-template-columns:1fr 1fr}.lv div:nth-child(2){border-right:0}.lv div:nth-child(-n+2){border-bottom:1px solid var(--line)}.tfs{grid-template-columns:1fr 1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="bar"><div class="bar-in">
+  <div class="brand">F&amp;O MACD Monitor</div>
+  <span class="mkt" id="mkt"><i></i><span>Connecting</span></span>
+  <span class="meta" id="nifty"></span>
+  <span class="meta" id="upd"></span>
+  <button id="alertBtn" type="button">Turn on alerts</button>
+</div></div>
+
+<main class="wrap">
+  <div class="banner" id="banner" hidden></div>
+
+  <div class="sides" id="sides" role="tablist" aria-label="Trade direction"></div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="MACD band at the 1H crossover"></div>
+
+  <div class="tiles">
+    <div class="tile sig"><b id="nSig">–</b><span id="lSig">Live crossover signals</span></div>
+    <div class="tile"><b id="nComing">–</b><span>Coming up (1H about to cross)</span></div>
+    <div class="tile"><b id="nAligned">–</b><span id="lAligned">4H, 2D, weekly all bullish</span></div>
+    <div class="tile"><b id="nExcl">–</b><span>Excluded by Step 2 rules</span></div>
+    <div class="tile"><b id="nScan">–</b><span>F&amp;O stocks scanned</span></div>
+  </div>
+
+  <section>
+    <div class="sec-h"><h2 id="hSig">Live signals</h2><p>All four MACD conditions met. The 1H MACD crossed <span id="sigDir">above</span> its signal line in the last <span id="win">7</span> hourly bars, with the 1H MACD between <span id="band">0 and −1</span> at the cross. "Forming" means the hourly candle is still open and the cross can still undo.</p></div>
+    <div class="cards" id="signals"></div>
+  </section>
+
+  <div class="two">
+    <section>
+      <div class="sec-h"><h2 id="hComing">Coming up</h2><p id="pComing">4H, 2D and weekly already bullish. The 1H MACD is inside the band and closing in on its signal line. Fullest bar is closest.</p></div>
+      <div class="tbl"><table>
+        <thead><tr><th>#</th><th>Stock</th><th class="num">Price</th><th class="num">Day</th><th class="num">1H MACD</th><th>Closeness</th><th>1H histogram</th><th class="num">Score</th></tr></thead>
+        <tbody id="coming"></tbody>
+      </table></div>
+    </section>
+    <section>
+      <div class="sec-h"><h2>Today's alerts</h2><p>Every crossover flagged today. Alerts ring only for Medium or High conviction setups with a workable stop, after all four conditions hold on two scans in a row.</p></div>
+      <div class="tbl"><table>
+        <thead><tr><th>Time</th><th>Stock</th><th class="num">At alert</th><th class="num">Now</th><th>State</th></tr></thead>
+        <tbody id="alerts"></tbody>
+      </table></div>
+    </section>
+  </div>
+
+  <section>
+    <div class="sec-h"><h2>All F&amp;O stocks</h2><p id="pAll">Green cells are bullish MACD on that timeframe.</p></div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search a stock" aria-label="Search a stock">
+      <select id="flt" aria-label="Filter by status">
+        <option value="all">All statuses</option>
+        <option value="signal">Live signal</option>
+        <option value="outband">1H cross outside band</option>
+        <option value="coming">Coming up</option>
+        <option value="aligned" id="optAligned">Aligned, 1H up</option>
+        <option value="pullback" id="optPull">Aligned, 1H below signal</option>
+        <option value="none">Not aligned</option>
+        <option value="excluded">Excluded</option>
+      </select>
+    </div>
+    <div class="tbl" style="max-height:620px"><table>
+      <thead><tr><th>Stock</th><th class="num">Price</th><th class="num">Day</th><th>1H · 4H · 2D · W</th><th>Status</th><th class="num">Score</th><th>Note</th></tr></thead>
+      <tbody id="all"></tbody>
+    </table></div>
+  </section>
+
+  <div class="appctl" id="appctl" hidden>
+    <label id="autoWrap"><input type="checkbox" id="autostart"> Start automatically when Windows starts</label>
+    <button id="quitBtn" class="ghost" type="button">Quit app</button>
+    <span class="meta" id="appver"></span>
+  </div>
+
+  <p class="disc">Every NSE F&amp;O stock is checked for a fresh 1H MACD crossover that agrees with the 4H, 2-day and weekly MACD, after excluding illiquid, penny, circuit-hit, news-spike and whipsaw stocks. Bullish setups buy above the recent 1H high with a stop under the 1H pullback low; bearish setups sell below the recent 1H low with a stop above the 1H bounce high; targets are 2R and 3R. Prices come from Upstox's public candle data, about one minute behind the exchange. This is a rule-based scanner for research, not investment advice. Check the chart on your own platform before placing an order.</p>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = null, firstLoad = true, audio = null, alertsOn = false;
+const store = { get(k){ try { return localStorage.getItem(k) } catch(e){ return null } }, set(k,v){ try { localStorage.setItem(k,v) } catch(e){} } };
+
+// Two parent tabs (▲ Bullish / ▼ Bearish), each with its own band tabs (where the 1H MACD sits at the cross).
+// A link like #bear or #bear-wide opens that side (and band) directly.
+const fromHash = () => { const [side, band] = location.hash.slice(1).split('-'); return ['bull', 'bear'].includes(side) ? {side, band} : null };
+let activeSide = fromHash()?.side || store.get('side') || 'bull';
+let activeBand = fromHash()?.band || store.get('band') || 'tight';
+window.addEventListener('hashchange', () => { const h = fromHash(); if (h) { activeSide = h.side; if (h.band) activeBand = h.band; render() } });
+const sideList = () => (state && state.sides && state.sides.length) ? state.sides : [{id:'bull', label:'▲ Bullish', bands:[{id:'tight', label:'0 to −1'}]}];
+const sideInfo = () => sideList().find(x => x.id === activeSide) || sideList()[0];
+const isBull = () => activeSide === 'bull';
+const mark = () => isBull() ? '▲' : '▼';
+const word = () => isBull() ? 'bullish' : 'bearish';
+const bandList = () => sideInfo().bands;
+const bandLabel = id => (bandList().find(b => b.id === id) || {}).label || id;
+const bandTxt = () => bandLabel(activeBand);
+const isPct = () => ((bandList().find(b => b.id === activeBand) || {}).unit === 'pct');
+const pctOf = v => v == null ? '–' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+const r3 = v => v == null ? '–' : Math.round(v * 1000) / 1000;
+// a stock seen from the active side and band: side fields (plan, score, cross...) override the top level
+const sideOf = s => (s.sides && s.sides[activeSide]) || null;
+const view = s => {
+  const d = sideOf(s);
+  if(!d) return (s.status === 'excluded' || s.status === 'nodata') ? s : {...s, status: 'none'};
+  return {...s, ...d, status: (d.bands && d.bands[activeBand]) || d.status};
+};
+const crossLine = s => s.cross_line;
+const crossT = s => s.cross_t;
+// MACD value in the active tab's unit (rupees, or % of share price on the % tabs)
+const macdCross = s => isPct() ? `${pctOf(s.macd_pct && s.macd_pct.cross)} of price (MACD ${r3(crossLine(s))})` : `MACD ${r3(crossLine(s))}`;
+const macdNow = s => isPct() ? pctOf(s.macd_pct && s.macd_pct.now) : s.tf['1H'].ln;
+const statusLabel = st => ({
+  signal: 'Live signal', outband: '1H cross outside band', coming: 'Coming up',
+  aligned: isBull() ? 'Aligned, 1H up' : 'Aligned, 1H down',
+  pullback: isBull() ? 'Aligned, 1H below signal' : 'Aligned, 1H above signal',
+  none: 'Not aligned', excluded: 'Excluded', nodata: 'No data'
+}[st] || st);
+
+function renderTabs(){
+  const sides = sideList();
+  if(!sides.some(x => x.id === activeSide)) activeSide = sides[0].id;
+  document.body.dataset.side = activeSide;
+  $('sides').innerHTML = sides.map(x => {
+    const n = state.stocks.filter(s => s.sides && s.sides[x.id] && s.sides[x.id].status === 'signal').length;
+    const on = x.id === activeSide;
+    return `<button type="button" role="tab" class="side side-${x.id}${on?' on':''}" aria-selected="${on}" data-side="${x.id}"><span class="sym-mark">${x.id === 'bull' ? '▲' : '▼'}</span> ${x.id === 'bull' ? 'Bullish' : 'Bearish'} <b class="${n?'hot':''}">${n}</b></button>`;
+  }).join('');
+  const L = bandList();
+  if(!L.some(b => b.id === activeBand)) activeBand = L[0].id;
+  $('tabs').innerHTML = L.map(b => {
+    const n = state.stocks.filter(s => { const d = sideOf(s); return d && d.bands && d.bands[b.id] === 'signal' }).length;
+    const on = b.id === activeBand;
+    return `<button type="button" role="tab" class="tab${on?' on':''}" aria-selected="${on}" data-band="${b.id}">${mark()} MACD ${esc(b.label)} <b class="${n?'hot':''}">${n}</b></button>`;
+  }).join('');
+}
+$('sides').addEventListener('click', e => {
+  const b = e.target.closest('[data-side]'); if(!b) return;
+  activeSide = b.dataset.side; store.set('side', activeSide); history.replaceState(null, '', `#${activeSide}-${activeBand}`); render();
+});
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-band]'); if(!b) return;
+  activeBand = b.dataset.band; store.set('band', activeBand); history.replaceState(null, '', `#${activeSide}-${activeBand}`); render();
+});
+let seen = new Set(JSON.parse(store.get('seenAlerts') || '[]'));
+let newCards = new Set();
+
+const fmt = (x, d=2) => x == null ? '–' : Number(x).toLocaleString('en-IN', {minimumFractionDigits:d, maximumFractionDigits:d});
+const pct = x => x == null ? '–' : (x >= 0 ? '+' : '') + x.toFixed(2) + '%';
+// Times are shown in IST whatever offset they were stored with (alert times are UTC, candle times +05:30).
+const hm = t => t ? new Date(Date.parse(t) + 5.5 * 3600e3).toISOString().slice(11,16) : '–';
+const dmy = t => { if(!t) return '–'; const d = new Date(t.slice(0,10)+'T00:00:00'); return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'}) };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function ago(iso){ if(!iso) return 'never'; const s = Math.round((Date.now() - new Date(iso))/1000); return s < 60 ? s+'s ago' : Math.round(s/60)+'m ago' }
+
+function spark(tail){
+  if(!tail || !tail.length) return '';
+  const v = tail.filter(x => x != null); if(!v.length) return '';
+  const mx = Math.max(...v.map(Math.abs)) || 1, w = 100 / tail.length;
+  let r = '';
+  tail.forEach((x,i) => {
+    if(x == null) return;
+    const p = i ? tail[i-1] : null;
+    const c = x >= 0 ? ((p == null || x >= p) ? 'hu' : 'hw') : ((p == null || x >= p) ? 'dw' : 'dn');
+    const h = Math.max(Math.abs(x)/mx*11, .6);
+    r += `<rect class="${c}" x="${(i*w+w*.15).toFixed(2)}" y="${(x>=0?12-h:12).toFixed(2)}" width="${(w*.7).toFixed(2)}" height="${h.toFixed(2)}"/>`;
+  });
+  return `<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line class="zl" x1="0" y1="12" x2="100" y2="12"/>${r}</svg>`;
+}
+
+function chip(k, t){
+  const label = {'1H':'1H','4H':'4H','2D':'2D','W':'Wk'}[k];
+  // on the bearish side, a red (falling) histogram is the "expanding" case
+  const st = isBull() ? (t.g ? (t.r ? ['up','expanding'] : ['up','fading']) : ['dn','bearish'])
+                      : (!t.g ? (!t.r ? ['dn','▼ expanding'] : ['dn','▼ fading']) : ['up','bullish']);
+  return `<div class="tf"><div class="tf-t">${label}<span class="${st[0]}">${st[1]}</span></div>${spark(t.tail)}</div>`;
+}
+
+function card(s){
+  const p = s.plan, tf = s.tf, bull = isBull();
+  return `<article class="card card-${activeSide}${newCards.has(activeSide + s.sym)?' new':''}">
+    <div class="card-h"><div><h3><span class="sym-mark ${bull?'up':'dn'}">${mark()}</span> ${esc(s.sym)}</h3><p>1H crossed ${bull?'up':'down'} ${dmy(crossT(s))} ${hm(crossT(s))} at ${macdCross(s)} · ${esc(s.setup)}</p></div>
+    <div class="px"><b>₹${fmt(s.ltp)}</b><span class="${s.chg>=0?'up':'dn'} num">${pct(s.chg)}</span></div></div>
+    <div><span class="pill side-pill-${activeSide}">${bull?'▲ Bullish':'▼ Bearish'}</span> <span class="pill ${s.confirmed?'confirmed':'forming'}">${s.confirmed?'Confirmed':'Forming'}</span> <span class="pill tier">${esc(s.tier)}</span>${s.wide_stop?' <span class="pill wide">Stop wider than 3× ATR</span>':''}${s.tradeable?'':' <span class="pill faded" style="text-decoration:none">Weak setup · no alert</span>'}</div>
+    <div class="tfs">${['1H','4H','2D','W'].map(k => chip(k, tf[k])).join('')}</div>
+    <dl class="lv"><div><dt>${bull?'Buy above':'Sell below'}</dt><dd>${fmt(p.entry)}</dd></div><div><dt>Stop</dt><dd class="dn">${fmt(p.sl)}</dd></div><div><dt>T1 1:2</dt><dd class="up">${fmt(p.t1)}</dd></div><div><dt>T2 1:3</dt><dd class="up">${fmt(p.t2)}</dd></div></dl>
+    <div class="foot">Risk ${p.risk_pct}% (${p.risk_atr}× ATR) · ${esc(p.sl_basis)} · 1 lot (${s.lot}) risks ₹${fmt(p.risk_per_lot,0)} · score ${Math.round(s.score)}</div>
+  </article>`;
+}
+
+function render(){
+  const st = state; if(!st) return;
+  const mk = $('mkt');
+  const names = {open:'Market open · live', 'pre-open':'Pre-open', closed:'Market closed'};
+  mk.className = 'mkt ' + st.market; mk.querySelector('span').textContent = names[st.market] || st.market;
+  $('nifty').innerHTML = st.nifty ? `Nifty <b>${fmt(st.nifty.ltp)}</b> <span class="${st.nifty.chg>=0?'up':'dn'}">${pct(st.nifty.chg)}</span>` : '';
+  const scanTxt = st.phase === 'loading' && st.progress ? `Loading history ${st.progress[0]}/${st.progress[1]}` : st.phase === 'scanning' ? 'Scanning…' : `Full scan ${ago(st.last_full)}`;
+  $('upd').textContent = scanTxt + (st.last_hot ? ` · fast scan ${ago(st.last_hot)}` : '');
+  $('win').textContent = st.cross_window;
+  if(st.desktop){
+    $('appctl').hidden = false;
+    $('autoWrap').hidden = st.autostart === null;
+    $('autostart').checked = !!st.autostart;
+    $('appver').textContent = `Version ${st.version}`;
+  }
+  renderTabs();
+  const bull = isBull();
+  $('band').textContent = bandTxt().replace(' to ', ' and ') + (isPct() ? ' of the share price' : '');
+  $('hSig').innerHTML = `<span class="sym-mark ${bull?'up':'dn'}">${mark()}</span> ${bull?'Bullish':'Bearish'} signals`;
+  $('sigDir').textContent = bull ? 'above' : 'below';
+  $('lSig').textContent = `Live ${mark()} ${word()} signals`;
+  $('lAligned').textContent = `4H, 2D, weekly all ${word()}`;
+  $('hComing').innerHTML = `<span class="sym-mark ${bull?'up':'dn'}">${mark()}</span> Coming up`;
+  $('pComing').textContent = bull
+    ? '4H, 2D and weekly already bullish. The 1H MACD is inside the band and rising toward its signal line. Fullest bar is closest.'
+    : '4H, 2D and weekly already bearish. The 1H MACD is inside the band and falling toward its signal line. Fullest bar is closest.';
+  $('pAll').textContent = bull ? 'Green cells are bullish MACD on that timeframe.' : 'Red cells are bearish MACD on that timeframe.';
+  $('optAligned').textContent = statusLabel('aligned'); $('optPull').textContent = statusLabel('pullback');
+
+  const banner = $('banner');
+  if(st.stale){ banner.hidden = false; banner.className = 'banner warn'; banner.textContent = `Scanning has stalled: the last scan finished ${ago(st.last_hot || st.last_full)}. Signals on this page may be out of date. Restart the app; if it keeps happening, check monitor.log${st.data_dir ? ' in ' + st.data_dir : ''}.` }
+  else if(st.phase === 'loading'){ banner.hidden = false; banner.className = 'banner'; banner.textContent = 'First start of the day: downloading price history for every F&O stock. This takes about two minutes.' }
+  else if(st.market !== 'open' && st.stocks.length){ banner.hidden = false; banner.className = 'banner'; banner.textContent = st.market === 'pre-open' ? 'Market opens at 09:15. Showing the state as of the last session; live scanning starts at the open.' : 'Market is closed. Showing the state at the last close; live scanning resumes at 09:15 on the next trading day.' }
+  else banner.hidden = true;
+
+  const S = st.stocks.filter(s => s.status !== 'nodata').map(view);
+  const sig = S.filter(s => s.status === 'signal').sort((a,b) => b.score - a.score);
+  const coming = S.filter(s => s.status === 'coming').sort((a,b) => a.gap - b.gap);
+  $('nSig').textContent = sig.length;
+  $('nComing').textContent = coming.length;
+  $('nAligned').textContent = S.filter(s => ['signal','coming','aligned','pullback','outband'].includes(s.status)).length;
+  $('nExcl').textContent = S.filter(s => s.status === 'excluded').length;
+  $('nScan').textContent = `${S.length}${st.universe ? '/' + st.universe : ''}`;
+
+  $('signals').innerHTML = sig.length ? sig.map(card).join('')
+    : `<div class="empty">No stock meets all four ${word()} conditions in this band right now. The monitor keeps checking: full scan every ${Math.round(st.full_every/60)} min, the names coming up every ${st.hot_every}s.</div>`;
+
+  const maxGap = 1.5;
+  $('coming').innerHTML = coming.slice(0, 25).map((s,i) => {
+    const close = Math.max(0, Math.min(1, 1 - s.gap / maxGap));
+    return `<tr><td class="num">${i+1}</td><td class="sym">${mark()} ${esc(s.sym)}</td><td class="num">${fmt(s.ltp)}</td><td class="num ${s.chg>=0?'up':'dn'}">${pct(s.chg)}</td>
+    <td class="num">${macdNow(s)}</td><td><div class="meter meter-${activeSide}" title="${s.gap.toFixed(3)}"><i style="width:${(close*100).toFixed(0)}%"></i></div></td><td style="width:130px">${spark(s.tf['1H'].tail)}</td><td class="num">${Math.round(s.score)}</td></tr>`;
+  }).join('') || `<tr><td colspan="8" style="color:var(--muted)">Nothing inside the band is close to crossing right now.</td></tr>`;
+
+  const byS = Object.fromEntries(S.map(s => [s.sym, s]));
+  $('alerts').innerHTML = st.alerts.filter(a => (a.side || 'bull') === activeSide && (a.band || 'tight') === activeBand).map(a => {
+    const now = byS[a.sym]?.ltp ?? a.ltp, mv = (now / a.price - 1) * 100;
+    const good = bull ? mv >= 0 : mv <= 0;   // a falling price is a gain for a bearish alert
+    return `<tr><td class="num">${hm(a.at)}</td><td class="sym">${mark()} ${esc(a.sym)}</td><td class="num">${fmt(a.price)}</td><td class="num">${fmt(now)} <span class="${good?'up':'dn'}">${pct(mv)}</span></td><td><span class="pill ${a.status}">${a.status === 'faded' ? 'Cross undone' : a.status[0].toUpperCase()+a.status.slice(1)}</span>${a.notified === false ? ' <span class="pill faded" style="text-decoration:none">No alert</span>' : ''}</td></tr>`;
+  }).join('') || `<tr><td colspan="5" style="color:var(--muted)">No ${word()} alerts in this band yet today.</td></tr>`;
+
+  renderAll();
+}
+
+function renderAll(){
+  if(!state) return;
+  const q = $('q').value.trim().toUpperCase(), f = $('flt').value;
+  const order = {signal:0, coming:1, outband:2, aligned:3, pullback:4, none:5, excluded:6, nodata:7};
+  const bull = isBull();
+  const rows = state.stocks.map(view).filter(s => (f === 'all' || s.status === f) && (!q || s.sym.includes(q) || (s.name||'').toUpperCase().includes(q)))
+    .sort((a,b) => (order[a.status]-order[b.status]) || ((b.score||0)-(a.score||0)));
+  $('all').innerHTML = rows.map(s => {
+    const dots = s.tf ? `<span class="dots">${['1H','4H','2D','W'].map(k => `<i class="${bull ? (s.tf[k].g?'g':'r') : (!s.tf[k].g?'rd':'r')}">${k}</i>`).join('')}</span>` : '';
+    const note = s.status === 'excluded' ? esc((s.excl||[]).join('; ')) : s.status === 'signal' ? `${bull?'Buy above':'Sell below'} ${fmt(s.plan.entry)} · SL ${fmt(s.plan.sl)}`
+      : s.status === 'outband' ? `1H crossed at ${macdCross(s)}, outside ${bandTxt()}` : s.tf ? `1H MACD ${macdNow(s)}` : '';
+    return `<tr><td class="sym">${esc(s.sym)}</td><td class="num">${fmt(s.ltp)}</td><td class="num ${s.chg>=0?'up':'dn'}">${pct(s.chg)}</td><td>${dots}</td><td class="st ${s.status} st-${activeSide}">${s.status === 'signal' ? mark() + ' ' : ''}${statusLabel(s.status)}</td><td class="num">${s.score!=null?Math.round(s.score):'–'}</td><td style="white-space:normal;min-width:220px;color:var(--muted);font-size:12.5px">${note}</td></tr>`;
+  }).join('');
+}
+
+function beep(){
+  if(!audio) return;
+  const t = audio.currentTime;
+  [0, .18, .36].forEach((d,i) => {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = [880, 1175, 1568][i]; o.type = 'sine';
+    g.gain.setValueAtTime(.0001, t+d); g.gain.exponentialRampToValueAtTime(.25, t+d+.02); g.gain.exponentialRampToValueAtTime(.0001, t+d+.16);
+    o.connect(g).connect(audio.destination); o.start(t+d); o.stop(t+d+.18);
+  });
+}
+
+let flashTimer = null;
+function announce(alerts){
+  // one entry per stock and side, naming every band it just qualified for
+  const by = new Map();
+  alerts.forEach(a => { const sd = a.side || 'bull', k = sd + a.sym; const e = by.get(k) || {a, sd, labels: []}; e.labels.push(a.band_label || a.band); by.set(k, e) });
+  const list = [...by.values()];
+  const head = e => `${e.sd === 'bull' ? '▲ Bullish' : '▼ Bearish'} MACD crossover: ${e.a.sym} (${e.labels.join(' & ')})`;
+  const t = $('toast'); t.textContent = '🔔 ' + list.map(e => `${e.sd === 'bull' ? '▲' : '▼'} ${e.a.sym} crossed ${e.sd === 'bull' ? 'up' : 'down'} at ₹${fmt(e.a.price)} (${e.labels.join(' & ')})`).join(' · ');
+  t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, 15000);
+  if(alertsOn){
+    beep();
+    if('Notification' in window && Notification.permission === 'granted'){
+      list.forEach(e => { try { new Notification(head(e), {body:`₹${fmt(e.a.price)} · ${e.sd === 'bull' ? 'buy above' : 'sell below'} ${fmt(e.a.plan.entry)}, SL ${fmt(e.a.plan.sl)}, T1 ${fmt(e.a.plan.t1)}`, tag: e.sd + e.a.sym + e.a.cross_t}) } catch(err){} });
+    }
+  }
+  let n = 0; clearInterval(flashTimer);
+  flashTimer = setInterval(() => { document.title = (n++ % 2) ? 'F&O MACD Monitor' : `🔔 ${list[0].sd === 'bull' ? '▲' : '▼'} ${list[0].a.sym} crossover`; if(n > 20){ clearInterval(flashTimer); document.title = 'F&O MACD Monitor' } }, 900);
+}
+
+async function poll(){
+  try {
+    const r = await fetch('/api/state', {cache:'no-store'});
+    state = await r.json();
+    const fresh = (state.alerts || []).filter(a => !seen.has(a.id));
+    fresh.forEach(a => seen.add(a.id));
+    store.set('seenAlerts', JSON.stringify([...seen].slice(-300)));
+    const loud = fresh.filter(a => a.notified);
+    if(!firstLoad && loud.length){ newCards = new Set(loud.map(a => (a.side || 'bull') + a.sym)); announce(loud) } else newCards = new Set();
+    firstLoad = false;
+    render();
+  } catch(e){
+    const mk = $('mkt'); mk.className = 'mkt'; mk.querySelector('span').textContent = 'Monitor not reachable';
+  }
+}
+
+$('alertBtn').addEventListener('click', async () => {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); await audio.resume() } catch(e){}
+  if('Notification' in window && window.isSecureContext && Notification.permission === 'default'){ try { await Notification.requestPermission() } catch(e){} }
+  alertsOn = true; store.set('alertsOn','1');
+  $('alertBtn').textContent = 'Alerts on'; $('alertBtn').classList.add('ghost');
+  beep();
+});
+if(store.get('alertsOn') === '1'){ $('alertBtn').textContent = 'Tap to re-arm sound' }
+const appPost = (path, body) => fetch(path, {method:'POST', headers:{'X-MACD':'1','Content-Type':'application/json'}, body: JSON.stringify(body || {})}).then(r => r.json());
+$('autostart').addEventListener('change', async e => {
+  try { const r = await appPost('/api/autostart', {on: e.target.checked}); e.target.checked = !!r.autostart } catch(err){ e.target.checked = !e.target.checked }
+});
+$('quitBtn').addEventListener('click', async () => {
+  try { await appPost('/api/quit') } catch(e){}
+  document.querySelector('main').innerHTML = '<div class="empty" style="margin-top:40px">MACD Monitor has stopped. Open it again from its desktop shortcut or the .exe file.</div>';
+  const mk = $('mkt'); mk.className = 'mkt'; mk.querySelector('span').textContent = 'Stopped';
+});
+$('q').addEventListener('input', renderAll);
+$('flt').addEventListener('change', renderAll);
+poll(); setInterval(poll, 10000);
+setInterval(() => { if(state) $('upd').textContent = (state.phase === 'scanning' ? 'Scanning…' : `Full scan ${ago(state.last_full)}`) + (state.last_hot ? ` · fast scan ${ago(state.last_hot)}` : '') }, 1000);
+</script>
+</body>
+</html>

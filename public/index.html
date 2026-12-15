@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>F&amp;O MACD Monitor</title>
+<title>MACD Monitor</title>
 <style>
-/* Three views behind one sticky header: Signals (the v3 desk), Sectors (rotation board) and Tech (the tech umbrella). */
+/* Two universes (F&O, Nifty 500), each with three views behind one sticky header: Signals (the v3 desk), Sectors (rotation board) and Tech (the tech umbrella). */
 :root{
   --bg:#F3F6F7; --surface:#FFFFFF; --ink:#14212B; --muted:#56666F; --line:#D9E1E5; --soft:#E9EFF1;
   --accent:#0E5A6E; --bull:#1A8576; --bear:#C73E3E; --warn:#9A6512; --flash:#FFF4D6;
@@ -28,7 +28,15 @@ a{color:inherit}
 /* Header */
 .bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
 .bar-in{max-width:1240px;margin:0 auto;padding:10px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
-.brand{font:800 18px var(--f-display);letter-spacing:-.01em;margin-right:auto}
+.brand{font:800 18px var(--f-display);letter-spacing:-.01em}
+.uni{display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px;background:var(--soft);margin-right:auto}
+.uni a{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:4px 12px;border-radius:7px;color:var(--muted);font:700 13px var(--f-body);text-decoration:none;white-space:nowrap}
+.uni a:hover{color:var(--ink)}
+.uni a[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.uni b{font:600 11px var(--f-mono);padding:0 6px;border-radius:999px;background:var(--line);color:var(--muted)}
+.uni b.hot{background:var(--accent);color:var(--bg)}
+.fno{display:inline-block;vertical-align:middle;margin-left:5px;font:700 9.5px var(--f-body);letter-spacing:.04em;padding:0 5px;border-radius:4px;background:var(--soft);color:var(--accent);border:1px solid var(--line)}
+.fno.n500{color:var(--warn)}
 .mkt,.fresh{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--f-body);padding:4px 10px;border-radius:999px;background:var(--soft);color:var(--muted);white-space:nowrap}
 .mkt i,.fresh i{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
 .mkt.open{color:var(--bull)} .mkt.open i{animation:pulse 1.6s infinite}
@@ -231,6 +239,8 @@ tr.grp td{background:var(--soft);font-weight:700;padding-top:7px;padding-bottom:
 @media (max-width:640px){
   .bar-in{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 8px;padding-top:8px}
   .brand{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .uni{grid-column:1/-1;order:4;margin:0;display:grid;grid-template-columns:1fr 1fr}
+  .uni a{padding:4px 6px}
   .mkt{padding:3px 8px}
   #alertBtn .l{display:none} #alertBtn .s{display:inline}
   .pulse-row,.tabs{scrollbar-width:none}
@@ -255,13 +265,19 @@ tr.grp td{background:var(--soft);font-weight:700;padding-top:7px;padding-bottom:
   .lv{grid-template-columns:1fr 1fr}.lv div:nth-child(2){border-right:0}.lv div:nth-child(-n+2){border-bottom:1px solid var(--line)}
   .tfs{grid-template-columns:1fr 1fr}
   .lb{width:110px}
+  .hero{padding:12px 14px}
+  .hero p .nw{white-space:normal}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <header class="bar"><div class="bar-in">
-  <div class="brand">F&amp;O MACD Monitor</div>
+  <div class="brand">MACD Monitor</div>
+  <nav class="uni" id="uni" role="tablist" aria-label="Stock universe">
+    <a href="#signals" role="tab" data-uni="fno">F&amp;O <b id="uniFno">0</b></a>
+    <a href="#n500" role="tab" data-uni="n500">Nifty 500 <b id="uniN500">0</b></a>
+  </nav>
   <span class="mkt" id="mkt"><i></i><span>Connecting</span></span>
   <div class="info"><span class="meta" id="nifty"></span><span class="fresh" id="fresh"><i></i><span>Connecting</span></span></div>
   <button id="alertBtn" type="button"><span class="l">Turn on alerts</span><span class="s">🔔 Alerts</span></button>
@@ -297,7 +313,8 @@ tr.grp td{background:var(--soft);font-weight:700;padding-top:7px;padding-bottom:
           <dt>Tiers</dt><dd>High conviction (score 70+), Medium risk (55+), Low risk. "Weak setup · no alert" means a Low risk tier or a stop wider than 3× ATR: shown, but it never rings.</dd>
           <dt>1H · 4H · 2D · W cells</dt><dd>MACD histogram colour on each timeframe. Coloured means it agrees with the side you are viewing.</dd>
           <dt>Sector labels</dt><dd>Leading: strong trend and strong now. Improving: weak trend, turning up. Weakening: strong trend, losing steam. Lagging: weak trend and weak now. Information only: sectors never change signals or alerts.</dd>
-          <dt>Alerts</dt><dd>An alert rings once per stock, side and crossover, after all conditions hold on two scans in a row.</dd>
+          <dt>Alerts</dt><dd>An alert rings once per stock, side and crossover, after all conditions hold on two scans in a row. A stock in both universes rings once; one that is only in the Nifty 500 is tagged "Nifty 500".</dd>
+          <dt>F&amp;O and Nifty 500</dt><dd>The switch at the top picks the stock list; the rules are the same for both. In the Nifty 500 view an <span class="fno">F&amp;O</span> chip marks stocks that also trade in F&amp;O. Stocks outside F&amp;O have no lot size.</dd>
         </dl>
       </details>
     </div>
@@ -307,7 +324,7 @@ tr.grp td{background:var(--soft);font-weight:700;padding-top:7px;padding-bottom:
       <button type="button" class="tile" data-filter="coming"><b id="nComing">–</b><span><span class="l">Coming up (1H about to cross)</span><span class="s">Coming</span></span></button>
       <button type="button" class="tile" data-filter="aligned-any"><b id="nAligned">–</b><span><span class="l" id="lAligned">4H, 2D, weekly all bullish</span><span class="s">Aligned</span></span></button>
       <button type="button" class="tile" data-filter="excluded"><b id="nExcl">–</b><span><span class="l">Excluded by Step 2 rules</span><span class="s">Excluded</span></span></button>
-      <button type="button" class="tile" data-filter="all"><b id="nScan">–</b><span><span class="l">F&amp;O stocks scanned</span><span class="s">Scanned</span></span></button>
+      <button type="button" class="tile" data-filter="all"><b id="nScan">–</b><span><span class="l" id="lScan">F&amp;O stocks scanned</span><span class="s">Scanned</span></span></button>
     </div>
 
     <section>
@@ -333,7 +350,7 @@ tr.grp td{background:var(--soft);font-weight:700;padding-top:7px;padding-bottom:
     </div>
 
     <section id="allSec">
-      <div class="sec-h"><h2>All F&amp;O stocks</h2><p id="pAll">Green cells are bullish MACD on that timeframe.</p></div>
+      <div class="sec-h"><h2 id="hAll">All F&amp;O stocks</h2><p id="pAll">Green cells are bullish MACD on that timeframe.</p></div>
       <div class="tools">
         <input id="q" type="search" placeholder="Search stock or sector" aria-label="Search stock, company or sector">
         <select id="flt" aria-label="Filter by status">
@@ -388,7 +405,7 @@ tr.grp td{background:var(--soft);font-weight:700;padding-top:7px;padding-bottom:
     <span class="meta" id="appver"></span>
   </div>
 
-  <p class="disc">Every NSE F&amp;O stock is checked for a fresh 1H MACD crossover that agrees with the 4H, 2-day and weekly MACD, after excluding illiquid, penny, circuit-hit, news-spike and whipsaw stocks. Bullish setups buy above the recent 1H high with a stop under the 1H pullback low; bearish setups sell below the recent 1H low with a stop above the 1H bounce high; targets are 2R and 3R. Sector strength is context only and never changes a signal. Prices come from Upstox's public candle data, about one minute behind the exchange. This is a rule-based scanner for research, not investment advice. Check the chart on your own platform before placing an order.</p>
+  <p class="disc">Every NSE F&amp;O stock and every Nifty 500 stock is checked for a fresh 1H MACD crossover that agrees with the 4H, 2-day and weekly MACD, after excluding illiquid, penny, circuit-hit, news-spike and whipsaw stocks. Bullish setups buy above the recent 1H high with a stop under the 1H pullback low; bearish setups sell below the recent 1H low with a stop above the 1H bounce high; targets are 2R and 3R. Sector strength is context only and never changes a signal. Prices come from Upstox's public candle data, about one minute behind the exchange. This is a rule-based scanner for research, not investment advice. Check the chart on your own platform before placing an order.</p>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -420,34 +437,68 @@ const INDEX_NAMES = {'NIFTY IND DIGITAL':'Nifty India Digital', 'NIFTY HEALTHCAR
   'Nifty InfraLog':'Nifty Infra & Logistics'};
 const indexLabel = name => INDEX_NAMES[name] || name;
 
-// ---------- routing: #signals, #bull, #bear-wide (old links), #sectors, #sectors/<name>, #tech ----------
-function parseHash(){
-  const h = decodeURIComponent(location.hash.slice(1));
-  if(h === 'tech') return {view:'tech'};
-  if(h === 'sectors') return {view:'sectors', sector:null};
-  if(h.startsWith('sectors/')) return {view:'sectors', sector:h.slice(8) || null};
-  if(h === 'signals') return {view:'signals'};
+// ---------- routing ----------
+/* routing:start  Pure functions; test/routing.test.js evaluates this block.
+   F&O (no prefix, so v3/v4 links keep working): #signals, #bull, #bear-wide, #sectors, #sectors/<name>, #tech.
+   Nifty 500: the same behind "n500/": #n500, #n500/bull-wide, #n500/sectors/<name>, #n500/tech. */
+const UNIVERSE_IDS = ['fno', 'n500'];
+function parseHash(hash){
+  let h = decodeURIComponent(String(hash || '').replace(/^#/, ''));
+  let uni = 'fno';
+  if(h === 'n500' || h.startsWith('n500/')){ uni = 'n500'; h = h.slice(5) }
+  else if(h === 'fno' || h.startsWith('fno/')) h = h.slice(4);
+  else if(!h) return null;
+  if(!h || h === 'signals') return {uni, view:'signals'};
+  if(h === 'tech') return {uni, view:'tech'};
+  if(h === 'sectors') return {uni, view:'sectors', sector:null};
+  if(h.startsWith('sectors/')) return {uni, view:'sectors', sector:h.slice(8) || null};
   const [side, band] = h.split('-');
-  return ['bull','bear'].includes(side) ? {view:'signals', side, band} : null;
+  if(['bull','bear'].includes(side)) return band ? {uni, view:'signals', side, band} : {uni, view:'signals', side};
+  return uni === 'n500' ? {uni, view:'signals'} : null;
 }
+function hashFor(r){
+  const p = r.uni === 'n500' ? 'n500/' : '';
+  if(r.view === 'tech') return `#${p}tech`;
+  if(r.view === 'sectors') return `#${p}sectors${r.sector ? '/' + encodeURIComponent(r.sector) : ''}`;
+  if(r.side) return `#${p}${r.side}${r.band ? '-' + r.band : ''}`;
+  return r.uni === 'n500' ? '#n500' : '#signals';
+}
+/* routing:end */
 let activeView = 'signals', selectedSector = null;
+let activeUni = UNIVERSE_IDS.includes(store.get('universe')) ? store.get('universe') : 'fno';
 let activeSide = store.get('side') || 'bull';
 let activeBand = store.get('band') || 'tight';
 function applyRoute(r){
-  r = r || {view: store.get('view') || 'signals'};
+  r = r || {uni: activeUni, view: store.get('view') || 'signals'};
+  activeUni = UNIVERSE_IDS.includes(r.uni) ? r.uni : 'fno';
   activeView = ['signals','sectors','tech'].includes(r.view) ? r.view : 'signals';
   if(activeView === 'sectors') selectedSector = r.sector || null;
   if(r.side){ activeSide = r.side; store.set('side', activeSide) }
   if(r.band){ activeBand = r.band; store.set('band', activeBand) }
   store.set('view', activeView);
+  store.set('universe', activeUni);
 }
-applyRoute(parseHash());
+const routeTo = r => hashFor({uni: activeUni, ...r});
+applyRoute(parseHash(location.hash));
 window.addEventListener('hashchange', () => {
-  applyRoute(parseHash());
+  applyRoute(parseHash(location.hash));
   render();
   const panel = activeView === 'sectors' && document.querySelector('.members');
   if(panel) panel.scrollIntoView({block:'start'}); else window.scrollTo(0, 0);
 });
+
+// ---------- universes: one scan, two stock lists ----------
+const UNIVERSE_LABEL = {fno: 'F&O', n500: 'Nifty 500'};
+const inUni = (item, id) => (item.u || item.universes || ['fno']).includes(id);
+let uniCache = {state: null, uni: null, list: []};
+// Stocks of the active universe (memoised per snapshot).
+function uStocks(){
+  if(uniCache.state !== state || uniCache.uni !== activeUni) uniCache = {state, uni: activeUni, list: state.stocks.filter(s => inUni(s, activeUni))};
+  return uniCache.list;
+}
+const uniLabel = () => UNIVERSE_LABEL[activeUni];
+// In the Nifty 500 view, mark the stocks that also trade in F&O.
+const fnoChip = s => activeUni === 'n500' && inUni(s, 'fno') ? '<span class="fno" title="Also an F&amp;O stock">F&amp;O</span>' : '';
 
 // ---------- sides and bands ----------
 const sideList = () => (state && state.sides && state.sides.length) ? state.sides : [{id:'bull', label:'▲ Bullish', bands:[{id:'tight', label:'0 to −1'}]}];
@@ -505,9 +556,10 @@ function loadingText(){
 }
 
 // ---------- sectors ----------
-const sectorList = () => (state && state.sectors && state.sectors.list) || [];
-const sectorByName = name => name === 'Technology' ? (state.sectors && state.sectors.tech) : sectorList().find(s => s.name === name);
-const sectorHref = name => name === 'Technology' ? '#tech' : `#sectors/${encodeURIComponent(name)}`;
+const sectorBoard = () => (state && state.sectors && state.sectors[activeUni]) || null;
+const sectorList = () => (sectorBoard() && sectorBoard().list) || [];
+const sectorByName = name => name === 'Technology' ? (sectorBoard() && sectorBoard().tech) : sectorList().find(s => s.name === name);
+const sectorHref = name => name === 'Technology' ? routeTo({view:'tech'}) : routeTo({view:'sectors', sector:name});
 function tint(s){
   if(!s || s.label == null) return 'background:var(--soft)';
   const p = Math.min(Math.abs(s.score - 50) * 0.8, 36).toFixed(0);
@@ -534,7 +586,7 @@ const bothDots = tf => tf ? `<span class="dots">${TF.map(k => `<i class="${tf[k]
 function sectorTile(s){
   const sel = activeView === 'sectors' && selectedSector === s.name;
   const ix = s.index ? ` · ${esc(indexLabel(s.index.name))} <span class="${updn(s.index.chg)}">${pct(s.index.chg, 1)}</span>` : '';
-  return `<a class="stile${sel ? ' sel' : ''}" href="${sel ? '#sectors' : sectorHref(s.name)}" style="${tint(s)}" aria-current="${sel}">
+  return `<a class="stile${sel ? ' sel' : ''}" href="${sel ? routeTo({view:'sectors'}) : sectorHref(s.name)}" style="${tint(s)}" aria-current="${sel}">
     <div class="stile-h">${s.rank ? `<span class="rk">#${s.rank}</span>` : ''}<span>${esc(s.name)}</span>${techBadge(s)}</div>
     <div class="stile-s"><b class="${s.label ? '' : 'na'}">${s.score}</b>${labelChip(s)}</div>
     <div class="row num"><span>5D <span class="${updn(s.ret5)}">${pct(s.ret5, 1)}</span></span><span>20D <span class="${updn(s.ret20)}">${pct(s.ret20, 1)}</span></span></div>
@@ -599,9 +651,21 @@ function renderHeader(){
   $('mkt').className = 'mkt ' + st.market; $('mkt').querySelector('span').textContent = names[st.market] || st.market;
   $('nifty').innerHTML = st.nifty ? `Nifty <b>${fmt(st.nifty.ltp)}</b> <span class="${updn(st.nifty.chg)}">${pct(st.nifty.chg)}</span>` : '';
   renderFresh();
-  const live = side => st.stocks.filter(s => s.sides && s.sides[side] && s.sides[side].status === 'signal').length;
+  const isLive = (s, side) => s.sides && s.sides[side] && s.sides[side].status === 'signal';
+  const live = side => uStocks().filter(s => isLive(s, side)).length;
   for(const [id, side] of [['navBull','bull'], ['navBear','bear']]){ const n = live(side); $(id).textContent = markOf(side) + n; $(id).classList.toggle('hot', n > 0) }
-  document.querySelectorAll('.nav a').forEach(a => a.setAttribute('aria-selected', String(a.dataset.view === activeView)));
+  for(const [id, uni] of [['uniFno','fno'], ['uniN500','n500']]){
+    const n = st.stocks.filter(s => inUni(s, uni) && (isLive(s, 'bull') || isLive(s, 'bear'))).length;
+    $(id).textContent = n; $(id).classList.toggle('hot', n > 0); $(id).title = `${n} ${n === 1 ? 'stock' : 'stocks'} with a live signal`;
+  }
+  document.querySelectorAll('.uni a').forEach(a => {
+    a.setAttribute('aria-selected', String(a.dataset.uni === activeUni));
+    a.href = hashFor({uni: a.dataset.uni, view: activeView, sector: selectedSector, side: activeView === 'signals' ? activeSide : null, band: activeBand});
+  });
+  document.querySelectorAll('.nav a').forEach(a => {
+    a.setAttribute('aria-selected', String(a.dataset.view === activeView));
+    a.href = routeTo({view: a.dataset.view});
+  });
   for(const v of ['signals','sectors','tech']) $('v-' + v).hidden = v !== activeView;
   if(st.desktop){
     $('appctl').hidden = false;
@@ -611,7 +675,7 @@ function renderHeader(){
   }
   const banner = $('banner');
   if(st.stale){ banner.hidden = false; banner.className = 'banner warn'; banner.textContent = `Scanning has stalled: the last scan finished ${ago(st.last_hot || st.last_full)}. Signals on this page may be out of date. Restart the app; if it keeps happening, check monitor.log${st.data_dir ? ' in ' + st.data_dir : ''}.` }
-  else if(st.phase === 'loading'){ banner.hidden = false; banner.className = 'banner'; banner.textContent = 'First start of the day: downloading price history for every F&O stock and sector index. This takes about two minutes.' }
+  else if(st.phase === 'loading'){ banner.hidden = false; banner.className = 'banner'; banner.textContent = 'First start of the day: downloading price history for every F&O and Nifty 500 stock and sector index. This takes about five minutes.' }
   else if(st.market !== 'open' && st.stocks.length && activeView === 'signals'){ banner.hidden = false; banner.className = 'banner'; banner.textContent = st.market === 'pre-open' ? 'Market opens at 09:15. Showing the state as of the last session; live scanning starts at the open.' : 'Market is closed. Showing the state at the last close; live scanning resumes at 09:15 on the next trading day.' }
   else banner.hidden = true;
 }
@@ -626,21 +690,21 @@ function renderPulse(){
   const weak = labelled.slice(-3).reverse().map(s => sectorChip(s.name)).join('');
   const rows = [`<div class="pulse-row"><span>Strongest</span>${strong}</div>`, `<div class="pulse-row"><span>Weakest</span>${weak}</div>`];
   if(!isBull()) rows.reverse(); // weak sectors give shorts a tailwind
-  el.innerHTML = `<div class="pulse-row"><span class="pulse-h">SECTOR PULSE</span>${state.sectors.tech ? sectorChip('Technology') : ''}</div>${rows.join('')}`;
+  el.innerHTML = `<div class="pulse-row"><span class="pulse-h">SECTOR PULSE</span>${sectorBoard().tech ? sectorChip('Technology') : ''}</div>${rows.join('')}`;
 }
 function renderTabs(){
   const sides = sideList();
   if(!sides.some(x => x.id === activeSide)) activeSide = sides[0].id;
   document.body.dataset.side = activeSide;
   $('sides').innerHTML = sides.map(x => {
-    const n = state.stocks.filter(s => s.sides && s.sides[x.id] && s.sides[x.id].status === 'signal').length;
+    const n = uStocks().filter(s => s.sides && s.sides[x.id] && s.sides[x.id].status === 'signal').length;
     const on = x.id === activeSide;
     return `<button type="button" role="tab" class="side side-${x.id}${on?' on':''}" aria-selected="${on}" data-side="${x.id}"><span class="sym-mark">${markOf(x.id)}</span> ${x.id === 'bull' ? 'Bullish' : 'Bearish'} <b class="${n?'hot':''}">${n}</b></button>`;
   }).join('');
   const L = bandList();
   if(!L.some(b => b.id === activeBand)) activeBand = L[0].id;
   $('tabs').innerHTML = `<span class="tmark ${isBull() ? 'up' : 'dn'}" aria-hidden="true">${mark()}</span>` + L.map(b => {
-    const n = state.stocks.filter(s => { const d = sideOf(s); return d && d.bands && d.bands[b.id] === 'signal' }).length;
+    const n = uStocks().filter(s => { const d = sideOf(s); return d && d.bands && d.bands[b.id] === 'signal' }).length;
     const on = b.id === activeBand;
     return `<button type="button" role="tab" class="tab${on?' on':''}" aria-selected="${on}" data-band="${b.id}" title="1H MACD ${esc(b.label)} at the cross">${esc(shortBand(b))} <b class="${n?'hot':''}">${n}</b></button>`;
   }).join('');
@@ -667,19 +731,21 @@ function chip(k, t){
                       : (!t.g ? (!t.r ? ['dn','▼ expanding'] : ['dn','▼ fading']) : ['up','bullish']);
   return `<div class="tf"><div class="tf-t">${label}<span class="${st[0]}">${st[1]}</span></div>${spark(t.tail)}</div>`;
 }
-const symCell = (s, prefix = '') => `<td class="sym">${prefix}${esc(s.sym)}${s.sector ? `<small>${esc(s.sector)}</small>` : ''}</td>`;
+const symCell = (s, prefix = '', extra = '') => `<td class="sym">${prefix}${esc(s.sym)}${fnoChip(s)}${extra}${s.sector ? `<small>${esc(s.sector)}</small>` : ''}</td>`;
+// A symbol that opens the stock in this universe's All-stocks table.
+const symLink = s => `<a href="${routeTo({view:'signals'})}" data-find="${esc(s.sym)}">${esc(s.sym)}</a>${fnoChip(s)}`;
 
 function card(s){
   const p = s.plan, tf = s.tf, bull = isBull();
   const fit = s.sector ? sectorFit(s.sector, activeSide) : '';
   return `<article class="card card-${activeSide}${newCards.has(activeSide + s.sym)?' new':''}">
-    <div class="card-h"><div><h3><span class="sym-mark ${bull?'up':'dn'}">${mark()}</span> ${esc(s.sym)}</h3><p>1H crossed ${bull?'up':'down'} ${dmy(s.cross_t)} ${hm(s.cross_t)} at ${macdCross(s)} · ${esc(s.setup)}</p></div>
+    <div class="card-h"><div><h3><span class="sym-mark ${bull?'up':'dn'}">${mark()}</span> ${esc(s.sym)}${fnoChip(s)}</h3><p>1H crossed ${bull?'up':'down'} ${dmy(s.cross_t)} ${hm(s.cross_t)} at ${macdCross(s)} · ${esc(s.setup)}</p></div>
     <div class="px"><b>₹${fmt(s.ltp)}</b><span class="${updn(s.chg)} num">${pct(s.chg)}</span></div></div>
     ${s.sector ? `<div class="card-sec">${sectorChip(s.sector)}${fit ? `<span>${fit}</span>` : ''}</div>` : ''}
     <div><span class="pill side-pill-${activeSide}">${bull?'▲ Bullish':'▼ Bearish'}</span> <span class="pill ${s.confirmed?'confirmed':'forming'}">${s.confirmed?'Confirmed':'Forming'}</span> <span class="pill tier">${esc(s.tier)}</span>${s.wide_stop?' <span class="pill wide">Stop wider than 3× ATR</span>':''}${s.tradeable?'':' <span class="pill quiet">Weak setup · no alert</span>'}</div>
     <div class="tfs">${TF.map(k => chip(k, tf[k])).join('')}</div>
     <dl class="lv"><div><dt>${bull?'Buy above':'Sell below'}</dt><dd>${fmt(p.entry)}</dd></div><div><dt>Stop</dt><dd class="dn">${fmt(p.sl)}</dd></div><div><dt>T1 1:2</dt><dd class="up">${fmt(p.t1)}</dd></div><div><dt>T2 1:3</dt><dd class="up">${fmt(p.t2)}</dd></div></dl>
-    <div class="foot">Risk ${p.risk_pct}% (${p.risk_atr}× ATR) · ${esc(p.sl_basis)} · 1 lot (${s.lot}) risks ₹${fmt(p.risk_per_lot,0)} · score ${Math.round(s.score)}</div>
+    <div class="foot">Risk ${p.risk_pct}% (${p.risk_atr}× ATR) · ${esc(p.sl_basis)} · ${s.lot ? `1 lot (${s.lot}) risks ₹${fmt(p.risk_per_lot,0)}` : 'Lot –'} · score ${Math.round(s.score)}</div>
   </article>`;
 }
 
@@ -695,17 +761,20 @@ function renderSignals(){
   $('lAligned').textContent = `4H, 2D, weekly all ${word()}`;
   $('hComing').innerHTML = `<span class="sym-mark ${bull?'up':'dn'}">${mark()}</span> Coming up`;
   $('pComing').textContent = `4H, 2D and weekly already ${word()}. The 1H MACD is inside the band and ${bull ? 'rising' : 'falling'} toward its signal line. Fullest bar is closest.`;
+  $('hAll').textContent = `All ${uniLabel()} stocks`;
+  $('lScan').textContent = `${uniLabel()} stocks scanned`;
   $('pAll').textContent = bull ? 'Green cells are bullish MACD on that timeframe. Click a column to sort.' : 'Red cells are bearish MACD on that timeframe. Click a column to sort.';
   $('optAligned').textContent = statusLabel('aligned'); $('optPull').textContent = statusLabel('pullback');
 
-  const S = st.stocks.filter(s => s.status !== 'nodata').map(view);
+  const S = uStocks().filter(s => s.status !== 'nodata').map(view);
   const sig = S.filter(s => s.status === 'signal').sort((a,b) => b.score - a.score);
   const coming = S.filter(s => s.status === 'coming').sort((a,b) => a.gap - b.gap);
   $('nSig').textContent = sig.length;
   $('nComing').textContent = coming.length;
   $('nAligned').textContent = S.filter(s => ALIGNED_ANY.includes(s.status)).length;
   $('nExcl').textContent = S.filter(s => s.status === 'excluded').length;
-  $('nScan').innerHTML = `${S.length}${st.universe ? `<small>/${st.universe}</small>` : ''}`;
+  const total = st.universes && st.universes[activeUni];
+  $('nScan').innerHTML = `${S.length}${total ? `<small>/${total}</small>` : ''}`;
 
   const loading = !st.stocks.length && loadingText();
   $('signals').innerHTML = sig.length ? sig.map(card).join('')
@@ -719,14 +788,14 @@ function renderSignals(){
   }).join('') || `<tr><td colspan="8" class="muted">${loading || 'Nothing inside the band is close to crossing right now.'}</td></tr>`;
 
   const byS = Object.fromEntries(S.map(s => [s.sym, s]));
-  $('alerts').innerHTML = st.alerts.filter(a => (a.side || 'bull') === activeSide).map(a => {
+  $('alerts').innerHTML = st.alerts.filter(a => (a.side || 'bull') === activeSide && inUni(a, activeUni)).map(a => {
     const band = a.band || 'tight';
     const now = byS[a.sym]?.ltp ?? a.ltp, mv = (now / a.price - 1) * 100;
     const good = bull ? mv >= 0 : mv <= 0;   // a falling price is a gain for a bearish alert
     const sector = a.sector || byS[a.sym]?.sector;
     const on = band === activeBand;
     return `<tr class="${on ? '' : 'dim'}">
-      <td class="num">${hm(a.at)}</td>${symCell({sym: a.sym, sector}, mark() + ' ')}
+      <td class="num">${hm(a.at)}</td>${symCell({sym: a.sym, sector, u: a.universes}, mark() + ' ', inUni(a, 'fno') ? '' : '<span class="fno n500" title="Nifty 500 stock, not in F&amp;O">Nifty 500</span>')}
       <td><span class="pill band${on ? ' on' : ''}">${esc(bandShort(band))}</span></td>
       <td class="num">${fmt(a.price)}</td><td class="num">${fmt(now)} <span class="${good?'up':'dn'}">${pct(mv)}</span></td>
       <td><span class="pill ${a.status}">${a.status === 'faded' ? 'Cross undone' : a.status[0].toUpperCase()+a.status.slice(1)}</span>${a.notified === false ? ' <span class="pill quiet">No alert</span>' : ''}</td></tr>`;
@@ -735,7 +804,7 @@ function renderSignals(){
   renderAll();
 }
 
-// All F&O stocks: search, status and sector filters, sortable columns, all remembered.
+// All stocks of the universe: search, status and sector filters, sortable columns, all remembered.
 const ALL_COLS = [
   {key:'sym', label:'Stock'}, {key:'ltp', label:'Price', num:true}, {key:'chg', label:'Day', num:true}, {key:'ret5', label:'5D', num:true},
   {label:'1H · 4H · 2D · W'}, {key:'status', label:'Status'}, {key:'score', label:'Score', num:true}, {label:'Note'},
@@ -748,7 +817,7 @@ function sortedSectorNames(names){
 }
 let sectorOptionsKey = '';
 function renderSectorOptions(){
-  const {tech, rest} = sortedSectorNames(state.stocks.map(s => s.sector));
+  const {tech, rest} = sortedSectorNames(uStocks().map(s => s.sector));
   const key = [...tech, ...rest].join('|');
   if(key === sectorOptionsKey) return;
   sectorOptionsKey = key;
@@ -768,7 +837,7 @@ function allRows(){
   const get = {sym: s => s.sym, ltp: s => s.ltp, chg: s => s.chg, ret5: s => s.ret5, score: s => s.score, status: s => STATUS_ORDER[s.status]}[allSort.key];
   const byStatusThenScore = (a,b) => (STATUS_ORDER[a.status] - STATUS_ORDER[b.status]) || ((b.score||0) - (a.score||0));
   const primary = compareBy(get || (s => STATUS_ORDER[s.status]), allSort.dir);
-  return state.stocks.map(view).filter(s => statusOk(s) && sectorOk(s) && textOk(s)).sort((a,b) => primary(a,b) || byStatusThenScore(a,b));
+  return uStocks().map(view).filter(s => statusOk(s) && sectorOk(s) && textOk(s)).sort((a,b) => primary(a,b) || byStatusThenScore(a,b));
 }
 function renderAll(){
   if(!state) return;
@@ -776,7 +845,7 @@ function renderAll(){
   $('allHead').innerHTML = headRow(ALL_COLS, allSort);
   const bull = isBull();
   const rows = allRows();
-  $('count').textContent = `Showing ${rows.length} of ${state.stocks.length}`;
+  $('count').textContent = `Showing ${rows.length} of ${uStocks().length}`;
   const loading = !state.stocks.length && loadingText();
   $('all').innerHTML = rows.map(s => {
     const dots = s.tf ? `<span class="dots">${TF.map(k => `<i class="${bull ? (s.tf[k].g?'g':'r') : (!s.tf[k].g?'rd':'r')}">${k}</i>`).join('')}</span>` : '';
@@ -795,7 +864,7 @@ const SEC_COLS = [
 ];
 const bcell = v => `<span class="bcell" style="${tint({score: v, label: 'x'})}">${v}%</span>`;
 function renderSectors(){
-  const sectors = state.sectors;
+  const sectors = sectorBoard();
   const order = store.get('secOrder') || 'strong';
   document.querySelectorAll('#secOrder button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.order === order)));
   $('hSectors').textContent = `Sectors · ${order === 'strong' ? 'strongest' : 'weakest'} first`;
@@ -821,17 +890,17 @@ function renderSectors(){
     <td>${s.index ? `${esc(indexLabel(s.index.name))} <span class="num ${updn(s.index.chg)}">${pct(s.index.chg)}</span> ${idots(s.index.tf)}` : '<span class="muted">–</span>'}</td></tr>`).join('');
 }
 function membersPanel(s){
-  const members = state.stocks.filter(m => m.sector === s.name).sort(compareBy(m => m.rs20, 'desc'));
+  const members = uStocks().filter(m => m.sector === s.name).sort(compareBy(m => m.rs20, 'desc'));
   const ix = s.index ? ` · ${esc(indexLabel(s.index.name))} <span class="num">${fmt(s.index.ltp)}</span> <span class="num ${updn(s.index.chg)}">${pct(s.index.chg)}</span> ${idots(s.index.tf)}` : '';
   const sideCell = (m, side) => {
     const d = sideOf(m, side); if(!d) return `<td class="st excluded">${statusLabelFor(m.status, side)}</td>`;
     return `<td class="st ${d.status} st-${side}">${markOf(side)} ${statusLabelFor(d.status, side)}</td>`;
   };
   return `<div class="members">
-    <div class="members-h"><h3>${esc(s.name)}</h3>${techBadge(s)}<span class="bcell" style="${tint(s)}">${s.score}</span>${labelChip(s)}<span class="muted">${stocks(s.n)}${ix}</span><a class="close" href="#sectors">Close ×</a></div>
+    <div class="members-h"><h3>${esc(s.name)}</h3>${techBadge(s)}<span class="bcell" style="${tint(s)}">${s.score}</span>${labelChip(s)}<span class="muted">${stocks(s.n)}${ix}</span><a class="close" href="${routeTo({view:'sectors'})}">Close ×</a></div>
     <div class="muted" style="font-size:13px">Leaders (5D vs Nifty): <b>${esc(s.leaders.join(', ') || '–')}</b> · Laggards: <b>${esc(s.laggards.join(', ') || '–')}</b></div>
     <div class="tbl"><table><thead><tr><th>Stock</th><th class="num">Price</th><th class="num">Day</th><th class="num">5D</th><th class="num">20D</th><th class="num">RS 20D</th><th>1H · 4H · 2D · W</th><th>▲ status</th><th>▼ status</th></tr></thead><tbody>
-    ${members.map(m => `<tr><td class="sym"><a href="#signals" data-find="${esc(m.sym)}">${esc(m.sym)}</a></td><td class="num">${fmt(m.ltp)}</td><td class="num ${updn(m.chg)}">${pct(m.chg)}</td>
+    ${members.map(m => `<tr><td class="sym">${symLink(m)}</td><td class="num">${fmt(m.ltp)}</td><td class="num ${updn(m.chg)}">${pct(m.chg)}</td>
       <td class="num ${updn(m.ret5)}">${pct(m.ret5)}</td><td class="num ${updn(m.ret20)}">${pct(m.ret20)}</td><td class="num ${updn(m.rs20)}">${pts(m.rs20)}</td>
       <td>${bothDots(m.tf)}</td>${sideCell(m, 'bull')}${sideCell(m, 'bear')}</tr>`).join('')}
     </tbody></table></div>
@@ -842,7 +911,7 @@ function membersPanel(s){
 const SETUP_ORDER = {signal:0, coming:1, outband:2};
 function techSetups(){
   const rows = [];
-  for(const s of state.stocks){
+  for(const s of uStocks()){
     if(!TECH_SECTORS.includes(s.sector) || !s.sides) continue;
     for(const side of ['bull','bear']){
       const d = s.sides[side];
@@ -866,15 +935,15 @@ function lbBar(rs){
   return `<span class="lb" title="${pts(rs)} vs Nifty over 20 days"><i class="${rs >= 0 ? 'g' : 'r'}" style="${rs >= 0 ? 'left:50%' : `left:${50 - w}%`};width:${w}%"></i></span>`;
 }
 function renderTech(){
-  const sectors = state.sectors;
+  const sectors = sectorBoard();
   if(!sectors){ $('techBody').innerHTML = noSectors(); return }
   const t = sectors.tech;
   const groups = TECH_SECTORS.map(sectorByName).filter(Boolean);
   const indices = [...new Map(groups.filter(g => g.index).map(g => [g.index.name, g.index])).values()];
   const setups = techSetups();
-  const S = state.stocks;
+  const S = uStocks();
   const hero = `<div class="hero">
-    <div class="hero-h"><h2>TECHNOLOGY · ${t.n} F&amp;O stocks in ${groups.length} groups</h2><span class="big" style="${tint(t)};padding:2px 8px;border-radius:8px">${t.score}</span>${labelChip(t)}</div>
+    <div class="hero-h"><h2>TECHNOLOGY · ${t.n} ${esc(uniLabel())} stocks in ${groups.length} groups</h2><span class="big" style="${tint(t)};padding:2px 8px;border-radius:8px">${t.score}</span>${labelChip(t)}</div>
     <p class="num">1D <b class="${updn(t.ret1)}">${pct(t.ret1, 1)}</b> · 5D <b class="${updn(t.ret5)}">${pct(t.ret5, 1)}</b> · 20D <b class="${updn(t.ret20)}">${pct(t.ret20, 1)}</b> · RS 20D <b class="${updn(t.rs20)}">${pts(t.rs20)}</b> vs Nifty · above 20 EMA <b>${t.above20}%</b> · above 50 EMA <b>${t.above50}%</b></p>
     <p><span class="nw">Breadth ${TF.map(k => `${k} ${bcell(t.breadth[k])}`).join(' ')}</span> &nbsp; <span class="up nw">▲ ${t.signals.bull} live · ${t.coming.bull} coming</span> &nbsp; <span class="dn nw">▼ ${t.signals.bear} live · ${t.coming.bear} coming</span></p>
     ${indices.length ? `<p>Indices ${indices.map(ix => `<span class="nw"><b>${esc(indexLabel(ix.name))}</b> <span class="num">${fmt(ix.ltp)}</span> <span class="num ${updn(ix.chg)}">${pct(ix.chg)}</span> ${idots(ix.tf)}</span>`).join(' &nbsp;│&nbsp; ')}</p>` : ''}
@@ -882,7 +951,7 @@ function renderTech(){
   const tiles = `<div class="stiles">${groups.map(sectorTile).join('')}</div>`;
   const setupTable = `<section><div class="sec-h"><h2>Tech setups (both sides)</h2><p>Every tech stock at or near a crossover: live signals, then coming up, then crosses outside the band.</p></div>
     <div class="tbl"><table><thead><tr><th>Stock</th><th class="hide-sm">Group</th><th>Side</th><th>Status</th><th>Bands</th><th class="num">Score</th><th class="num">Price</th><th class="num">Day</th></tr></thead><tbody>
-    ${setups.map(({s, side, d, bands}) => `<tr><td class="sym"><a href="#signals" data-find="${esc(s.sym)}">${esc(s.sym)}</a></td><td class="hide-sm">${esc(s.sector)}</td>
+    ${setups.map(({s, side, d, bands}) => `<tr><td class="sym">${symLink(s)}</td><td class="hide-sm">${esc(s.sector)}</td>
       <td class="${side === 'bull' ? 'up' : 'dn'}">${markOf(side)} ${side === 'bull' ? 'Bullish' : 'Bearish'}</td><td class="st ${d.status} st-${side}">${statusLabelFor(d.status, side)}</td>
       <td>${bands.map(b => `<span class="pill band">${esc(b)}</span>`).join(' ') || '<span class="muted">–</span>'}</td><td class="num">${Math.round(d.score)}</td>
       <td class="num">${fmt(s.ltp)}</td><td class="num ${updn(s.chg)}">${pct(s.chg)}</td></tr>`).join('')
@@ -891,7 +960,7 @@ function renderTech(){
   const board = groups.map(g => {
     const members = S.filter(s => s.sector === g.name).sort(compareBy(s => s.rs20, 'desc'));
     return `<tr class="grp"><td colspan="5"><a href="${sectorHref(g.name)}">${esc(g.name)}</a> <span class="bcell" style="${tint(g)}">${g.score}</span> ${labelChip(g)}</td></tr>`
-      + members.map(s => { const side = bestSide(s); return `<tr><td class="sym"><a href="#signals" data-find="${esc(s.sym)}">${esc(s.sym)}</a></td><td>${lbBar(s.rs20)} <span class="num ${updn(s.rs20)}">${pts(s.rs20)}</span></td>
+      + members.map(s => { const side = bestSide(s); return `<tr><td class="sym">${symLink(s)}</td><td>${lbBar(s.rs20)} <span class="num ${updn(s.rs20)}">${pts(s.rs20)}</span></td>
         <td class="num">5D <span class="${updn(s.ret5)}">${pct(s.ret5, 1)}</span></td><td>${bothDots(s.tf)}</td>
         <td class="st muted">${side ? `${markOf(side)} ${statusLabelFor(s.sides[side].status, side)}` : esc(statusLabelFor(s.status, 'bull'))}</td></tr>` }).join('');
   }).join('');
@@ -912,11 +981,11 @@ function render(){
 // ---------- events ----------
 $('sides').addEventListener('click', e => {
   const b = e.target.closest('[data-side]'); if(!b) return;
-  activeSide = b.dataset.side; store.set('side', activeSide); history.replaceState(null, '', `#${activeSide}-${activeBand}`); render();
+  activeSide = b.dataset.side; store.set('side', activeSide); history.replaceState(null, '', routeTo({view:'signals', side:activeSide, band:activeBand})); render();
 });
 $('tabs').addEventListener('click', e => {
   const b = e.target.closest('[data-band]'); if(!b) return;
-  activeBand = b.dataset.band; store.set('band', activeBand); history.replaceState(null, '', `#${activeSide}-${activeBand}`); render();
+  activeBand = b.dataset.band; store.set('band', activeBand); history.replaceState(null, '', routeTo({view:'signals', side:activeSide, band:activeBand})); render();
 });
 $('tiles').addEventListener('click', e => {
   const b = e.target.closest('[data-filter]'); if(!b) return;
@@ -940,7 +1009,8 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-find]'); if(!a) return;
   e.preventDefault();
   for(const [id, key, value] of [['q','allQuery',a.dataset.find], ['flt','allStatus','all'], ['sec','allSector','']]){ $(id).value = value; store.set(key, value) }
-  if(location.hash !== '#signals') location.hash = '#signals'; else render();
+  const target = routeTo({view:'signals'});
+  if(location.hash !== target) location.hash = target; else render();
   setTimeout(() => $('allSec').scrollIntoView({block:'start'}), 50);
 });
 $('q').value = store.get('allQuery') || '';
@@ -971,8 +1041,9 @@ function announce(alerts){
   const by = new Map();
   alerts.forEach(a => { const sd = a.side || 'bull', k = sd + a.sym; const e = by.get(k) || {a, sd, labels: []}; e.labels.push(a.band_label || a.band); by.set(k, e) });
   const list = [...by.values()];
-  const head = e => `${e.sd === 'bull' ? '▲ Bullish' : '▼ Bearish'} MACD crossover: ${e.a.sym} (${e.labels.join(' & ')})`;
-  const t = $('toast'); t.textContent = '🔔 ' + list.map(e => `${markOf(e.sd)} ${e.a.sym} crossed ${e.sd === 'bull' ? 'up' : 'down'} at ₹${fmt(e.a.price)} (${e.labels.join(' & ')})`).join(' · ');
+  const tag = a => inUni(a, 'fno') ? '' : ' [Nifty 500]';
+  const head = e => `${e.sd === 'bull' ? '▲ Bullish' : '▼ Bearish'} MACD crossover: ${e.a.sym}${tag(e.a)} (${e.labels.join(' & ')})`;
+  const t = $('toast'); t.textContent = '🔔 ' + list.map(e => `${markOf(e.sd)} ${e.a.sym}${tag(e.a)} crossed ${e.sd === 'bull' ? 'up' : 'down'} at ₹${fmt(e.a.price)} (${e.labels.join(' & ')})`).join(' · ');
   t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, 15000);
   if(alertsOn){
     beep();
@@ -981,7 +1052,7 @@ function announce(alerts){
     }
   }
   let n = 0; clearInterval(flashTimer);
-  flashTimer = setInterval(() => { document.title = (n++ % 2) ? 'F&O MACD Monitor' : `🔔 ${markOf(list[0].sd)} ${list[0].a.sym} crossover`; if(n > 20){ clearInterval(flashTimer); document.title = 'F&O MACD Monitor' } }, 900);
+  flashTimer = setInterval(() => { document.title = (n++ % 2) ? 'MACD Monitor' : `🔔 ${markOf(list[0].sd)} ${list[0].a.sym} crossover`; if(n > 20){ clearInterval(flashTimer); document.title = 'MACD Monitor' } }, 900);
 }
 
 async function poll(){

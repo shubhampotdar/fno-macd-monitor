@@ -2,7 +2,7 @@
  * The dashboard's HTTP server.
  *
  *   GET  /             the dashboard (one self-contained HTML page)
- *   GET  /api/state    the latest snapshot as JSON
+ *   GET  /api/state    the latest snapshot as JSON (gzipped when the client accepts it)
  *   GET  /healthz      "ok" (no password; used by hosting health checks)
  *   POST /api/quit     desktop app only: stop the app
  *   POST /api/autostart {on}  desktop app only (Windows): start at login
@@ -14,6 +14,19 @@
 import { timingSafeEqual } from 'node:crypto';
 
 const noStore = { 'Cache-Control': 'no-store' };
+/** Gzips each new snapshot once; every poll in between reuses the bytes. */
+function snapshotGzipper() {
+  let source = null;
+  let bytes = null;
+  return (text) => {
+    if (text !== source) {
+      source = text;
+      bytes = Bun.gzipSync(Buffer.from(text));
+    }
+    return bytes;
+  };
+}
+
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...noStore } });
 
 function passwordMatches(header, password) {
@@ -34,6 +47,7 @@ function passwordMatches(header, password) {
  * @param {{quit?: () => void, setAutostart?: (on:boolean) => boolean|null}} [options.desktop]
  */
 export function startServer({ host, port, html, snapshot, password, desktop = {} }) {
+  const gzip = snapshotGzipper();
   return Bun.serve({
     hostname: host,
     port,
@@ -49,7 +63,9 @@ export function startServer({ host, port, html, snapshot, password, desktop = {}
         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...noStore } });
       }
       if (req.method === 'GET' && pathname === '/api/state') {
-        return new Response(snapshot(), { headers: { 'Content-Type': 'application/json', ...noStore } });
+        const headers = { 'Content-Type': 'application/json', Vary: 'Accept-Encoding', ...noStore };
+        if (!/\bgzip\b/.test(req.headers.get('accept-encoding') || '')) return new Response(snapshot(), { headers });
+        return new Response(gzip(snapshot()), { headers: { ...headers, 'Content-Encoding': 'gzip' } });
       }
 
       if (req.method === 'POST' && pathname.startsWith('/api/')) {

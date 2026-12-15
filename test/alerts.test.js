@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AlertBook } from '../src/alerts.js';
+import { AlertBook, universeTag } from '../src/alerts.js';
 import { DEFAULTS, bandsFor } from '../src/config.js';
 
 const CROSS = '2026-12-09T10:15:00+05:30';
@@ -147,5 +147,53 @@ describe('sector annotation', () => {
     scan(result('AAA', { bull: ['wide'] }));
     expect(sent[0].body).toBe('₹100.00 · buy above 101, SL 95, T1 113 · High conviction');
     expect(book.alerts[0].sector).toBeNull();
+  });
+});
+
+describe('universes', () => {
+  const n500Only = (sym, sides) => ({ ...result(sym, sides), universes: ['n500'] });
+
+  test('a Nifty 500 stock outside F&O is tagged in the notification and the alert records its universes', () => {
+    scan(n500Only('ACC', { bull: ['wide'] }));
+    scan(n500Only('ACC', { bull: ['wide'] }));
+    expect(sent[0].title).toBe('▲ Bullish MACD crossover: ACC [Nifty 500] (−10 to +10)');
+    expect(book.alerts[0].universes).toEqual(['n500']);
+  });
+
+  test('a stock in both universes alerts once, as an F&O stock', () => {
+    const tcs = { ...result('TCS', { bull: ['wide', 'pct3'] }), universes: ['fno', 'n500'] };
+    scan(tcs);
+    scan(tcs);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].title).toBe('▲ Bullish MACD crossover: TCS (−10 to +10 & −3% to +3%)');
+    expect(book.alerts.map((a) => a.universes)).toEqual([['fno', 'n500'], ['fno', 'n500']]);
+  });
+
+  test('the summary of many alerts tags Nifty 500 stocks', () => {
+    const results = [result('A1', { bull: ['wide'] }), result('A2', { bull: ['wide'] }), result('A3', { bull: ['wide'] }), n500Only('ACC', { bull: ['wide'] })];
+    scan(...results);
+    scan(...results);
+    expect(sent[0].body).toStartWith('▲ A1, ▲ A2, ▲ A3, ▲ ACC (Nifty 500).');
+  });
+
+  test('universeTag: only stocks outside F&O are tagged; results without universes are F&O', () => {
+    expect(universeTag({ universes: ['n500'] })).toBe('Nifty 500');
+    expect(universeTag({ universes: ['fno', 'n500'] })).toBeNull();
+    expect(universeTag({})).toBeNull();
+  });
+
+  test('a v4 alert log (no universes field) still loads and does not alert again', () => {
+    const v4Line = {
+      id: '1765790000-bull-wide-AAA', key: `wide|AAA|${CROSS}`, side: 'bull', band: 'wide', band_label: '−10 to +10', sym: 'AAA',
+      sector: 'IT Services', at: '2026-12-09T05:00:00.000Z', cross_t: CROSS, price: 100, ltp: 100, status: 'confirmed', notified: true,
+    };
+    writeFileSync(file, `${JSON.stringify(v4Line)}\n`);
+    const restarted = new AlertBook({ config: DEFAULTS, notify: (t, b) => sent.push({ t, b }), log: () => {} });
+    restarted.open(file);
+    const again = { ...result('AAA', { bull: ['wide'] }), universes: ['fno', 'n500'] };
+    restarted.update([again], new Map([['AAA', again]]));
+    restarted.update([again], new Map([['AAA', again]]));
+    expect(restarted.alerts).toHaveLength(1);
+    expect(sent).toHaveLength(0);
   });
 });

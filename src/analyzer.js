@@ -54,7 +54,7 @@ export class Analyzer {
   }
 
   /**
-   * @param {{sym:string,name:string,lot:number,sector?:string}} stock
+   * @param {{sym:string,name:string,lot:number|null,sector?:string}} stock (lot is null for non-F&O stocks)
    * @param {{d:object[],h:object[]}} history completed daily and hourly bars
    * @param {object[]} todayBars today's hourly bars (empty outside market hours)
    */
@@ -359,7 +359,7 @@ function bullishPlan(ctx, since) {
       risk_atr: round(risk / atrDaily, 2),
       t1: round(roundToTick(entry + 2 * risk, false), 2),
       t2: round(roundToTick(entry + 3 * risk, false), 2),
-      risk_per_lot: Math.round(risk * stock.lot),
+      risk_per_lot: stock.lot ? Math.round(risk * stock.lot) : null,
       breakout: breakoutLevel != null ? round(breakoutLevel, 2) : null,
       resistance: resistance != null ? round(resistance, 2) : null,
       room_r: resistance != null ? round((resistance - entry) / risk, 2) : null,
@@ -414,7 +414,7 @@ function bearishPlan(ctx, since) {
       risk_atr: round(risk / atrDaily, 2),
       t1: round(roundToTick(entry - 2 * risk, true), 2),
       t2: round(roundToTick(entry - 3 * risk, true), 2),
-      risk_per_lot: Math.round(risk * stock.lot),
+      risk_per_lot: stock.lot ? Math.round(risk * stock.lot) : null,
       breakdown: breakdownLevel != null ? round(breakdownLevel, 2) : null,
       support: support != null ? round(support, 2) : null,
       room_r: support != null ? round((entry - support) / risk, 2) : null,

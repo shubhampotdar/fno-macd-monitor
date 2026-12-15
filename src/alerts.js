@@ -8,14 +8,23 @@
  *  - Only tradeable setups (High conviction / Medium risk, workable stop) notify;
  *    weaker ones are recorded quietly.
  *  - One notification per stock and side, naming every band it qualified for.
+ *  - A stock in both the F&O list and the Nifty 500 alerts once; a stock that is only
+ *    in the Nifty 500 is tagged "Nifty 500" so it is never mistaken for an F&O setup.
  *  - An alert whose crossover no longer qualifies is marked 'faded'.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { SIDES, bandsFor } from './config.js';
+import { UNIVERSES, inUniverse } from './universe.js';
 
-/** Alert identity. Bullish keys keep their original format so older alert logs still match. */
+/**
+ * Alert identity. Bullish keys keep their original format so older alert logs still match.
+ * Keys hold no universe: a stock in both universes has one alert.
+ */
 const keyPrefix = (side, bandId, sym) => (side === 'bull' ? `${bandId}|${sym}|` : `bear|${bandId}|${sym}|`);
 const alertKey = (side, bandId, result) => keyPrefix(side, bandId, result.sym) + result.sides[side].cross_t;
+
+/** "Nifty 500" for a stock outside the F&O list, else null. Results without `universes` are F&O. */
+export const universeTag = (result) => (inUniverse(result, 'fno') ? null : UNIVERSES.n500.label);
 
 export class AlertBook {
   /**
@@ -106,6 +115,7 @@ export class AlertBook {
       band_label: band.label,
       sym: result.sym,
       sector: result.sector ?? null,
+      universes: result.universes ?? ['fno'],
       at: this.now().toISOString(),
       cross_t: sideResult.cross_t,
       price: result.ltp,
@@ -133,7 +143,7 @@ export class AlertBook {
     const info = SIDES[side];
     const crossTime = String(sideResult.cross_t).slice(0, 16).replace('T', ' ');
     this.log(`${alert.notified ? 'ALERT' : 'Signal (weak, not notified)'} ${info.mark} ${info.word.toUpperCase()} [${band.label}] `
-      + `${result.sym} at ${result.ltp} (1H cross ${crossTime} at MACD ${alert.pco_macd}, ${sideResult.tier})`);
+      + `${result.sym}${universeTag(result) ? ` (${universeTag(result)})` : ''} at ${result.ltp} (1H cross ${crossTime} at MACD ${alert.pco_macd}, ${sideResult.tier})`);
     return alert;
   }
 
@@ -148,7 +158,7 @@ export class AlertBook {
     if (groups.length === 0) return;
 
     if (groups.length > 3) {
-      const names = groups.map((g) => `${SIDES[g.side].mark} ${g.result.sym}`);
+      const names = groups.map((g) => `${SIDES[g.side].mark} ${g.result.sym}${universeTag(g.result) ? ` (${universeTag(g.result)})` : ''}`);
       const more = names.length > 6 ? ` and ${names.length - 6} more` : '';
       this.notify(`${groups.length} MACD crossovers`, `${names.slice(0, 6).join(', ')}${more}. Open the dashboard for levels.`);
       return;
@@ -157,8 +167,9 @@ export class AlertBook {
       const info = SIDES[side];
       const s = result.sides[side];
       const sector = this.describeSector(result);
+      const tag = universeTag(result);
       this.notify(
-        `${info.title} MACD crossover: ${result.sym} (${labels.join(' & ')})`,
+        `${info.title} MACD crossover: ${result.sym}${tag ? ` [${tag}]` : ''} (${labels.join(' & ')})`,
         `₹${result.ltp.toFixed(2)} · ${info.verb} ${s.plan.entry}, SL ${s.plan.sl}, T1 ${s.plan.t1} · ${s.tier}`
           + (typeof sector === 'string' ? ` · ${sector}` : ''),
       );

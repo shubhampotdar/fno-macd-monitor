@@ -8,6 +8,7 @@
  */
 import { aggregateBars, median } from './indicators.js';
 import { SECTOR_INDEX, TECH_GROUP, TECH_SECTORS, UNCLASSIFIED, indexName } from './sector-map.js';
+import { UNIVERSE_IDS, inUniverse } from './universe.js';
 import { round } from './util.js';
 
 const TIMEFRAMES = ['1H', '4H', '2D', 'W'];
@@ -156,4 +157,18 @@ export function buildSectorBoard(results, indexReadings, nifty) {
   const techMembers = results.filter((r) => TECH_SECTORS.includes(r.sector));
   const tech = summarizeGroup(TECH_GROUP, techMembers, { tech: true, index: readingFor(TECH_GROUP) });
   return { nifty, list, tech: { ...tech, sectors: TECH_SECTORS } };
+}
+
+/**
+ * One sector board per universe, each computed over that universe's members only
+ * (a stock in both universes counts in both boards).
+ * @param {object[]} results  latest analysis result per stock, with `universes`
+ * @param {Map<string, object>} indexReadings  index key -> readIndex() output
+ * @param {object} nifty  niftyReturns() output
+ * @returns {Record<string, { nifty: object, list: object[], tech: object }>} universe id -> board
+ */
+export function buildUniverseBoards(results, indexReadings, nifty) {
+  return Object.fromEntries(UNIVERSE_IDS.map((id) => [
+    id, buildSectorBoard(results.filter((r) => inUniverse(r, id)), indexReadings, nifty),
+  ]));
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Analyzer } from '../src/analyzer.js';
 import { DEFAULTS } from '../src/config.js';
-import { buildSectorBoard, niftyReturns, readIndex, scoreGroup, summarizeGroup } from '../src/sectors.js';
+import { buildSectorBoard, buildUniverseBoards, niftyReturns, readIndex, scoreGroup, summarizeGroup } from '../src/sectors.js';
 import { TECH_SECTORS } from '../src/sector-map.js';
 import { history, hourlySeries, toDaily, tradingDays } from './helpers/synthetic.js';
 
@@ -172,3 +172,30 @@ describe('index readings', () => {
 function round2(fraction) {
   return Math.round(fraction * 10000) / 100;
 }
+
+describe('buildUniverseBoards', () => {
+  const nifty = { ret1: 0, ret5: 0, ret20: 0 };
+  const results = [
+    ...many(3, { sector: 'PSU Banks', green: true }).map((m) => ({ ...m, universes: ['fno', 'n500'] })),
+    ...many(3, { sector: 'PSU Banks', green: false }).map((m) => ({ ...m, universes: ['n500'] })),
+    ...many(3, { sector: 'Media', green: false }).map((m) => ({ ...m, universes: ['n500'] })),
+    ...many(3, { sector: 'Telecom', green: true }), // no universes: F&O, as in v4
+  ];
+  const boards = buildUniverseBoards(results, new Map(), nifty);
+  const sector = (uni, name) => boards[uni].list.find((s) => s.name === name);
+
+  test('one board per universe, each over its own members', () => {
+    expect(Object.keys(boards)).toEqual(['fno', 'n500']);
+    expect(sector('fno', 'PSU Banks').n).toBe(3);
+    expect(sector('n500', 'PSU Banks').n).toBe(6);
+    expect(sector('fno', 'Media')).toBeUndefined();
+    expect(sector('n500', 'Telecom')).toBeUndefined();
+  });
+
+  test('the same sector can read differently in each universe', () => {
+    expect(sector('fno', 'PSU Banks').breadth['1H']).toBe(100);
+    expect(sector('n500', 'PSU Banks').breadth['1H']).toBe(50);
+    expect(boards.fno.tech.n).toBe(3);
+    expect(boards.n500.tech.n).toBe(0);
+  });
+});

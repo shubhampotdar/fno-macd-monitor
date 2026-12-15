@@ -1,8 +1,8 @@
 /**
- * The scanning loop. Each trading day it loads price history for every F&O stock,
- * then during market hours it rescans everything every `full_scan_seconds` and the
+ * The scanning loop. Each trading day it loads price history for every stock in the
+ * F&O list and the Nifty 500 (each stock once, whichever lists it is in), then during market hours it rescans everything every `full_scan_seconds` and the
  * stocks closest to a signal every `hot_scan_seconds`. Results feed the alert book,
- * the sector board (information only) and the dashboard snapshot.
+ * one sector board per universe (information only) and the dashboard snapshot.
  */
 import { join } from 'node:path';
 import { AlertBook } from './alerts.js';
@@ -11,8 +11,9 @@ import { SIDES, bandsFor } from './config.js';
 import { aggregateBars } from './indicators.js';
 import { NIFTY_KEY } from './market-data.js';
 import { indexKeys, indexName, industryLookup, resolveSector, UNCLASSIFIED } from './sector-map.js';
-import { buildSectorBoard, niftyReturns, readIndex } from './sectors.js';
+import { buildUniverseBoards, niftyReturns, readIndex } from './sectors.js';
 import { isWeekend, istParts, istToday, marketState } from './market-time.js';
+import { inUniverse, mergeUniverses, primaryUniverse, universeCounts } from './universe.js';
 import { forEachConcurrent, round, sleep } from './util.js';
 
 /** A scan older than this during market hours means something is stuck. */
@@ -40,16 +41,16 @@ export class Monitor {
     this.alerts = new AlertBook({ config, notify, log, describeSector: (result) => this.describeSector(result) });
 
     this.historyDate = null;
-    this.universe = [];
-    this.stocks = new Map(); // sym -> { sym, name, lot, key }
+    this.universe = []; // the union of the F&O list and the Nifty 500
+    this.stocks = new Map(); // sym -> { sym, name, lot, key, universes, industry, sector }
     this.history = new Map(); // sym -> { d, h }
     this.niftyHistory = [];
     this.niftyToday = null;
     this.results = new Map(); // sym -> latest analysis
     this.indexHistory = new Map(); // sector index key -> { d, h }
     this.indexToday = new Map(); // sector index key -> today's hourly bars
-    this.sectorBoard = null;
-    this.sectorBySector = new Map(); // sector name -> board entry
+    this.sectorBoards = null; // universe id -> sector board
+    this.sectorBySector = {}; // universe id -> Map(sector name -> board entry)
 
     this.phase = 'starting';
     this.progress = null;
@@ -107,7 +108,9 @@ export class Monitor {
 
   async loadDay() {
     this.phase = 'loading';
-    this.universe = await this.data.loadUniverse();
+    this.universe = mergeUniverses(await this.data.loadUniverse(), await this.data.loadNifty500());
+    const counts = universeCounts(this.universe);
+    this.log(`Universe: ${counts.fno} F&O + ${counts.n500} Nifty 500 = ${this.universe.length} stocks to scan`);
     await this.assignSectors();
     this.stocks = new Map(this.universe.map((s) => [s.sym, s]));
     this.history = new Map();
@@ -144,25 +147,32 @@ export class Monitor {
     this.data.pruneCache();
   }
 
-  /** Sets `industry` and `sector` on every stock of the universe, from the day's industry list. */
+  /**
+   * Sets `industry` and `sector` on every stock, from the day's industry list; a Nifty 500
+   * stock missing from it keeps the industry its own list gave.
+   */
   async assignSectors() {
     const lookup = industryLookup(await this.data.loadIndustries());
     for (const stock of this.universe) {
-      stock.industry = lookup(stock) ?? null;
+      stock.industry = lookup(stock) ?? stock.industry ?? null;
       stock.sector = resolveSector(stock.sym, stock.industry ?? undefined);
     }
     const sectors = new Set(this.universe.map((s) => s.sector));
     this.log(`Sectors: ${this.universe.length} stocks in ${sectors.size} sectors`);
     const unknown = this.universe.filter((s) => s.sector === UNCLASSIFIED).map((s) => s.sym);
     if (unknown.length) {
-      this.log(`Sector unknown for ${unknown.join(', ')}: run scripts/refresh-sectors.js or add them to SECTOR_OVERRIDES`);
+      this.log(`Sector unknown for ${unknown.join(', ')}: run scripts/refresh-sectors.js and scripts/refresh-nifty500.js, `
+      + 'or add them to SECTOR_OVERRIDES');
     }
   }
 
-  /** "IT Services (Leading)" for notifications, or just the sector when it has no label yet. */
+  /**
+   * "IT Services (Leading)" for notifications, or just the sector when it has no label yet.
+   * The label comes from the stock's primary universe (F&O for F&O stocks).
+   */
   describeSector(result) {
     if (!result.sector) return null;
-    const label = this.sectorBySector.get(result.sector)?.label;
+    const label = this.sectorBySector[primaryUniverse(result)]?.get(result.sector)?.label;
     return label ? `${result.sector} (${label})` : result.sector;
   }
 
@@ -174,7 +184,7 @@ export class Monitor {
     });
   }
 
-  /** Recomputes sector strength from the latest results. Cheap: runs after every scan. */
+  /** Recomputes each universe's sector strength from the latest results. Cheap: runs after every scan. */
   rebuildSectors(analyzer) {
     const timeframes = analyzer.timeframes.bind(analyzer);
     const readings = new Map();
@@ -182,8 +192,9 @@ export class Monitor {
       const reading = readIndex(key, history, this.indexToday.get(key) || [], timeframes);
       if (reading) readings.set(key, reading);
     }
-    this.sectorBoard = buildSectorBoard([...this.results.values()], readings, niftyReturns(this.niftyHistory, this.niftyToday));
-    this.sectorBySector = new Map(this.sectorBoard.list.map((s) => [s.name, s]));
+    this.sectorBoards = buildUniverseBoards([...this.results.values()], readings, niftyReturns(this.niftyHistory, this.niftyToday));
+    this.sectorBySector = Object.fromEntries(Object.entries(this.sectorBoards)
+      .map(([id, board]) => [id, new Map(board.list.map((s) => [s.name, s]))]));
   }
 
   /** Analyzes `symbols` with today's live bars and updates results, sectors and alerts. */
@@ -205,7 +216,9 @@ export class Monitor {
       const todayBars = preOpen ? [] : await this.data.intraday(stock.key);
       if (todayBars == null && this.results.has(sym)) return; // live fetch failed: keep the last good reading
       try {
-        scanned.set(sym, analyzer.analyze(stock, history, todayBars || []));
+        const result = analyzer.analyze(stock, history, todayBars || []);
+        result.universes = stock.universes;
+        scanned.set(sym, result);
       } catch (err) {
         this.log(`Analysis failed for ${sym}: ${err.message}`);
       }
@@ -227,20 +240,9 @@ export class Monitor {
     this.publish();
   }
 
-  /** Stocks worth rescanning often: live signals, those about to cross, and fresh near-misses. */
+  /** Stocks worth rescanning often (see pickHotList). */
   hotList() {
-    const eligible = [...this.results.values()].filter((r) => r.status !== 'excluded' && r.sides);
-    const sides = (r) => Object.values(r.sides);
-    const signals = eligible.filter((r) => sides(r).some((s) => s.status === 'signal')).map((r) => r.sym);
-    const coming = eligible
-      .filter((r) => sides(r).some((s) => Object.values(s.bands).includes('coming')))
-      .sort((a, b) => Math.min(...sides(a).map((s) => s.gap)) - Math.min(...sides(b).map((s) => s.gap)))
-      .map((r) => r.sym);
-    // Three of four timeframes agree and the 1H cross is fresh: one more timeframe flip away from a signal.
-    const nearMisses = eligible
-      .filter((r) => sides(r).some((s) => s.aligned_count === 3 && s.since != null && s.since < this.config.cross_window_bars))
-      .map((r) => r.sym);
-    return [...new Set([...signals, ...coming, ...nearMisses])].slice(0, this.config.hot_list_size + signals.length);
+    return pickHotList([...this.results.values()], this.config);
   }
 
   isStale(now = new Date()) {
@@ -271,12 +273,13 @@ export class Monitor {
       hot_every: this.config.hot_scan_seconds,
       cross_window: this.config.cross_window_bars,
       universe: this.universe.length || null,
+      universes: universeCounts(this.universe),
       failed_requests: this.data.failedRequests,
       nifty,
       sides: Object.entries(SIDES).map(([id, info]) => ({ id, label: info.title, bands: bandList(id) })),
       ...this.appInfo,
       autostart: this.appInfo.autostart?.(),
-      sectors: this.sectorBoard,
+      sectors: this.sectorBoards,
       stocks: [...this.results.values()].map(toSnapshot),
       alerts: this.alerts.recent(),
     });
@@ -285,9 +288,34 @@ export class Monitor {
 
 const round3 = (v) => (v == null ? null : round(v, 3));
 
+/**
+ * The fast-scan list: every live signal, then the F&O stocks closest to one (up to
+ * `hot_list_size`), then the Nifty 500-only stocks closest to one (up to
+ * `hot_list_size_n500`), so the bigger universe never crowds out F&O names.
+ * "Closest" means about to cross (smallest gap first), then fresh near-misses: three of
+ * four timeframes agree and the 1H cross is fresh, one timeframe flip from a signal.
+ * @param {object[]} results latest analysis results
+ * @param {{hot_list_size:number, hot_list_size_n500?:number, cross_window_bars:number}} config
+ * @returns {string[]} symbols
+ */
+export function pickHotList(results, config) {
+  const eligible = results.filter((r) => r.status !== 'excluded' && r.sides);
+  const sides = (r) => Object.values(r.sides);
+  const signals = eligible.filter((r) => sides(r).some((s) => s.status === 'signal'));
+  const coming = eligible
+    .filter((r) => sides(r).some((s) => Object.values(s.bands).includes('coming')))
+    .sort((a, b) => Math.min(...sides(a).map((s) => s.gap)) - Math.min(...sides(b).map((s) => s.gap)));
+  const nearMisses = eligible
+    .filter((r) => sides(r).some((s) => s.aligned_count === 3 && s.since != null && s.since < config.cross_window_bars));
+  const candidates = [...new Set([...coming, ...nearMisses])].filter((r) => !signals.includes(r));
+  const fno = candidates.filter((r) => inUniverse(r, 'fno')).slice(0, config.hot_list_size);
+  const n500 = candidates.filter((r) => !inUniverse(r, 'fno')).slice(0, config.hot_list_size_n500 ?? 0);
+  return [...signals, ...fno, ...n500].map((r) => r.sym);
+}
+
 /** The subset of an analysis result the dashboard needs, with numbers trimmed. */
 function toSnapshot(r) {
-  if (!r.tf) return { sym: r.sym, name: r.name, sector: r.sector, status: r.excl.length ? 'excluded' : 'nodata', excl: r.excl };
+  if (!r.tf) return { sym: r.sym, name: r.name, sector: r.sector, u: r.universes, status: r.excl.length ? 'excluded' : 'nodata', excl: r.excl };
   const interesting = Object.values(r.sides).some((s) => ['signal', 'coming', 'aligned', 'pullback', 'outband'].includes(s.status));
   const tf = {};
   for (const [name, t] of Object.entries(r.tf)) {
@@ -316,6 +344,7 @@ function toSnapshot(r) {
     sym: r.sym,
     name: r.name,
     sector: r.sector,
+    u: r.universes,
     lot: r.lot,
     ltp: r.ltp,
     chg: round(r.chg, 2),

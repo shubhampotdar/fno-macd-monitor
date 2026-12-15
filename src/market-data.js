@@ -1,5 +1,5 @@
 /**
- * Market data: the NSE F&O stock list and candles from Upstox's public
+ * Market data: the NSE F&O and Nifty 500 stock lists and candles from Upstox's public
  * historical-candle API (no login needed). Requests are rate limited and retried;
  * history is cached on disk for the day so restarts are instant.
  */
@@ -12,10 +12,13 @@ import { addDays, addMonths, sleep } from './util.js';
 const UPSTOX = 'https://api.upstox.com/v3/historical-candle';
 const FNO_LIST_URL = 'https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv';
 const INDUSTRY_LIST_URL = 'https://www.niftyindices.com/IndexConstituent/ind_niftytotalmarket_list.csv';
+const NIFTY500_LIST_URL = 'https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv';
 const INSTRUMENTS_URL = 'https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz';
 export const NIFTY_KEY = 'NSE_INDEX|Nifty 50';
 /** Fewer rows than this means the industry list download was truncated or changed format. */
 const MIN_INDUSTRY_ROWS = 300;
+/** Fewer mapped Nifty 500 members than this means the download or the instrument join went wrong. */
+const MIN_NIFTY500_ROWS = 450;
 
 const encodeKey = (key) => key.replace('|', '%7C').replace(/ /g, '%20');
 const safeFileName = (sym) => sym.replace(/[^A-Za-z0-9&_-]/g, '_');
@@ -72,15 +75,24 @@ function splitCsvLine(line) {
   return fields.map((f) => f.trim());
 }
 
+/** Parses the bundled data/nifty500.tsv: tab-separated symbol, company name, NSE industry, Upstox instrument key. */
+export function parseNifty500Tsv(text) {
+  return String(text || '').split('\n')
+    .map((line) => line.replace(/\r$/, '').split('\t'))
+    .filter(([sym, , , key]) => sym && key)
+    .map(([sym, name, industry, key]) => ({ sym, name, lot: null, key, industry: industry || null }));
+}
+
 /**
- * Parses niftyindices.com's index-constituent CSV into `{ sym, isin, industry }` rows.
+ * Parses niftyindices.com's index-constituent CSV into `{ sym, isin, industry, name }` rows.
  * Columns are found by header name, so a reordered file still reads correctly.
  */
-export function parseIndustryCsv(text) {
+export function parseConstituentsCsv(text) {
   const lines = String(text || '').split(/\r?\n/).filter((line) => line.trim());
   if (!lines.length) return [];
   const header = splitCsvLine(lines[0]);
-  const col = { sym: header.indexOf('Symbol'), isin: header.indexOf('ISIN Code'), industry: header.indexOf('Industry') };
+  const at = (name) => header.indexOf(name);
+  const col = { sym: at('Symbol'), isin: at('ISIN Code'), industry: at('Industry'), name: at('Company Name') };
   if (col.sym < 0 || col.industry < 0) return [];
 
   const rows = [];
@@ -88,9 +100,46 @@ export function parseIndustryCsv(text) {
     const fields = splitCsvLine(line);
     const sym = fields[col.sym];
     const industry = fields[col.industry];
-    if (sym && industry) rows.push({ sym, isin: col.isin >= 0 ? fields[col.isin] || '' : '', industry });
+    if (sym && industry) rows.push({ sym, isin: fields[col.isin] || '', industry, name: fields[col.name] || sym });
   }
   return rows;
+}
+
+/** The `{ sym, isin, industry }` part of `parseConstituentsCsv`, for the industry list. */
+export function parseIndustryCsv(text) {
+  return parseConstituentsCsv(text).map(({ sym, isin, industry }) => ({ sym, isin, industry }));
+}
+
+/**
+ * NSE cash-market instruments from Upstox's instrument master, by trading symbol and by
+ * ISIN. A plain equity wins a symbol clash; REITs and InvITs are listed too.
+ * @param {object[]} instruments the parsed instrument master
+ */
+export function indexInstruments(instruments) {
+  const bySymbol = new Map();
+  const byIsin = new Map();
+  for (const inst of instruments) {
+    if (inst.segment !== 'NSE_EQ') continue;
+    if (inst.instrument_type === 'EQ' || !bySymbol.has(inst.trading_symbol)) bySymbol.set(inst.trading_symbol, inst);
+    if (inst.isin) byIsin.set(inst.isin, inst);
+  }
+  return { bySymbol, byIsin };
+}
+
+/**
+ * Joins index constituents (`parseConstituentsCsv` rows) to Upstox instrument keys: by ISIN,
+ * falling back to the trading symbol. Members with no instrument are left out.
+ * Non-F&O stocks have no lot size, so `lot` is null.
+ * @param {{sym:string, isin:string, industry:string, name:string}[]} rows
+ * @param {{bySymbol: Map<string, object>, byIsin: Map<string, object>}} instruments NSE_EQ instruments
+ */
+export function mapToInstruments(rows, instruments) {
+  const list = [];
+  for (const row of rows) {
+    const inst = (row.isin && instruments.byIsin.get(row.isin)) || instruments.bySymbol.get(row.sym);
+    if (inst) list.push({ sym: row.sym, name: row.name || row.sym, lot: null, key: inst.instrument_key, industry: row.industry });
+  }
+  return list;
 }
 
 /** Parses the bundled data/sectors.tsv: tab-separated symbol, ISIN, NSE industry. */
@@ -108,13 +157,16 @@ export class MarketData {
    * @param {number} options.requestsPerSecond
    * @param {string} options.seedUniverseTsv bundled F&O list used when NSE can't be reached
    * @param {string} [options.seedSectorsTsv] bundled industry list used when niftyindices.com can't be reached
+   * @param {string} [options.seedNifty500Tsv] bundled Nifty 500 list used when niftyindices.com can't be reached
    * @param {(msg:string) => void} options.log
    */
-  constructor({ cacheDir, requestsPerSecond, seedUniverseTsv, seedSectorsTsv = '', log }) {
+  constructor({ cacheDir, requestsPerSecond, seedUniverseTsv, seedSectorsTsv = '', seedNifty500Tsv = '', log }) {
     this.cacheDir = cacheDir;
     this.minGapMs = 1000 / requestsPerSecond;
     this.seedUniverseTsv = seedUniverseTsv;
     this.seedSectorsTsv = seedSectorsTsv;
+    this.seedNifty500Tsv = seedNifty500Tsv;
+    this.instruments = null; // { date, promise } for the day's NSE equity instruments
     this.log = log;
     this.nextSlot = 0;
     this.backoffUntil = 0;
@@ -173,15 +225,37 @@ export class MarketData {
     return list;
   }
 
+  /**
+   * NSE cash-market instruments from Upstox's instrument master, downloaded at most once
+   * a day and shared by the F&O and Nifty 500 lists. Resolves to null if the download fails.
+   * @returns {Promise<{bySymbol: Map<string, object>, byIsin: Map<string, object>}|null>}
+   */
+  loadInstruments() {
+    const today = istToday();
+    if (this.instruments?.date !== today) this.instruments = { date: today, promise: this.fetchInstruments() };
+    return this.instruments.promise;
+  }
+
+  async fetchInstruments() {
+    const gz = await this.get(INSTRUMENTS_URL, { binary: true });
+    if (!gz) {
+      this.instruments = null; // let the next caller try again
+      return null;
+    }
+    try {
+      return indexInstruments(JSON.parse(gunzipSync(gz).toString('utf8')));
+    } catch (err) {
+      this.log(`Could not read the instrument list (${err.message})`);
+      return null;
+    }
+  }
+
   async fetchUniverse() {
     const csv = await this.get(FNO_LIST_URL);
-    const gz = await this.get(INSTRUMENTS_URL, { binary: true });
-    if (!csv || !gz) return null;
+    const instruments = csv ? await this.loadInstruments() : null;
+    if (!csv || !instruments) return null;
     try {
-      const equities = new Map();
-      for (const inst of JSON.parse(gunzipSync(gz).toString('utf8'))) {
-        if (inst.segment === 'NSE_EQ' && inst.instrument_type === 'EQ') equities.set(inst.trading_symbol, inst);
-      }
+      const equities = instruments.bySymbol;
       // Stock rows follow the "Derivatives on Individual Securities" header; index rows come before it.
       const list = [];
       let inStocks = false;
@@ -192,6 +266,7 @@ export class MarketData {
           continue;
         }
         const instrument = inStocks && cols[1] ? equities.get(cols[1]) : null;
+        if (instrument && instrument.instrument_type !== 'EQ') continue;
         if (instrument) list.push({ sym: cols[1], name: cols[0], lot: parseInt(cols[2], 10) || 0, key: instrument.instrument_key });
       }
       return list.length >= 100 ? list : null;
@@ -199,6 +274,38 @@ export class MarketData {
       this.log(`Could not read the F&O list (${err.message})`);
       return null;
     }
+  }
+
+  /**
+   * Today's Nifty 500 members with Upstox instrument keys and NSE industry, from
+   * niftyindices.com; falls back to the most recent saved list, then to the bundled one.
+   * @returns {Promise<{sym:string, name:string, lot:null, key:string, industry:string|null}[]>}
+   */
+  async loadNifty500() {
+    const today = istToday();
+    const file = join(this.cacheDir, `nifty500-${today}.json`);
+    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+
+    let list = await this.fetchNifty500();
+    if (!list) {
+      const previous = readdirSync(this.cacheDir).filter((f) => /^nifty500-.*\.json$/.test(f)).sort().pop();
+      list = previous ? JSON.parse(readFileSync(join(this.cacheDir, previous), 'utf8')) : parseNifty500Tsv(this.seedNifty500Tsv);
+      this.log(`Using the ${previous ? 'last saved' : 'bundled'} Nifty 500 list (${list.length} stocks)`);
+    }
+    writeFileSync(file, JSON.stringify(list));
+    return list;
+  }
+
+  async fetchNifty500() {
+    const rows = parseConstituentsCsv(await this.get(NIFTY500_LIST_URL, { attempts: 2 }));
+    const instruments = rows.length ? await this.loadInstruments() : null;
+    if (!instruments) return null;
+    const list = mapToInstruments(rows, instruments);
+    if (list.length < rows.length) {
+      const mapped = new Set(list.map((s) => s.sym));
+      this.log(`Nifty 500: no Upstox instrument for ${rows.filter((r) => !mapped.has(r.sym)).map((r) => r.sym).join(', ')}`);
+    }
+    return list.length >= MIN_NIFTY500_ROWS ? list : null;
   }
 
   /**
@@ -267,7 +374,7 @@ export class MarketData {
     return bars && bars.filter((b) => b.d === istToday());
   }
 
-  /** Deletes old history; keeps a week of F&O and industry lists as a fallback. */
+  /** Deletes old history; keeps a week of F&O, Nifty 500 and industry lists as a fallback. */
   pruneCache() {
     const today = istToday();
     const weekAgo = addDays(today, -7);
@@ -275,7 +382,8 @@ export class MarketData {
       const oldHistory = entry.startsWith('hist-') && entry !== `hist-${today}`;
       const oldUniverse = entry.startsWith('universe-') && entry < `universe-${weekAgo}`;
       const oldIndustries = entry.startsWith('industries-') && entry < `industries-${weekAgo}`;
-      if (oldHistory || oldUniverse || oldIndustries) rmSync(join(this.cacheDir, entry), { recursive: true, force: true });
+      const oldNifty500 = entry.startsWith('nifty500-') && entry < `nifty500-${weekAgo}`;
+      if (oldHistory || oldUniverse || oldIndustries || oldNifty500) rmSync(join(this.cacheDir, entry), { recursive: true, force: true });
     }
   }
 }

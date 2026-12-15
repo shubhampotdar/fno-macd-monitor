@@ -10,9 +10,20 @@ its signal line; a **red histogram** means it is below.
 
 ## 1. Universe
 
-Every single-stock underlying in NSE's current F&O lot-size file (about 220 stocks),
-regardless of sector. If NSE can't be reached, the last saved list is used, then the
-list bundled in [data/fno-universe.tsv](../data/fno-universe.tsv).
+Two stock lists, with exactly the same rules:
+
+- **F&O**: every single-stock underlying in NSE's current F&O lot-size file (about 220
+  stocks). If NSE can't be reached, the last saved list is used, then the list bundled
+  in [data/fno-universe.tsv](../data/fno-universe.tsv).
+- **Nifty 500**: the index constituents from niftyindices.com (`ind_nifty500list.csv`),
+  joined to Upstox instrument keys by ISIN (then by symbol). Fallbacks: the last saved
+  list, then [data/nifty500.tsv](../data/nifty500.tsv).
+
+About 217 stocks are in both, so about 500 are scanned. A stock in both lists is fetched
+and analysed once and shows in both views. Stocks outside F&O have no lot size, so their
+plan has no "risk per lot"; everything else (exclusions, bands, plan, score, tiers,
+alerts) is identical. The same ₹25 Cr liquidity rule applies, so on a typical day about a
+quarter of the Nifty 500 (its smaller names) shows as Excluded: Illiquid.
 
 ## 2. Exclusions
 
@@ -122,7 +133,8 @@ the end of its text.
 ### Taxonomy
 
 Each stock's NSE industry comes from niftyindices.com's Nifty Total Market list
-(refreshed daily; `data/sectors.tsv` is the bundled fallback). The sector is, in order:
+(refreshed daily; `data/sectors.tsv` is the bundled fallback for F&O stocks, and
+`data/nifty500.tsv` carries the industry of every Nifty 500 member). The sector is, in order:
 a curated override for the stock (`SECTOR_OVERRIDES` in `src/sector-map.js`), else the
 mapped NSE industry, else the industry name itself, else `Unclassified`. The curated
 groups split NSE's broad Financial Services and Capital Goods industries (Private Banks,
@@ -144,7 +156,7 @@ still evidence).
 | 1D, 5D, 20D | median return of the members, % |
 | RS 5D, RS 20D | median of each member's return minus the Nifty 50's, percentage points |
 | Signals, coming, aligned | members at each status, per side |
-| Leaders, laggards | the members with the highest and lowest 5-day RS (up to 3 each, never the same stock in both) |
+| Leaders, laggards | the members with the highest and lowest 5-day RS (up to 3 each) |
 
 ### Score and label
 
@@ -162,12 +174,17 @@ score = round((long + short) / 2)      // 0..100, 50 is neutral
 | Weakening | long ≥ 50 and short < 50 | Strong trend, losing steam now |
 | Lagging | long < 50 and short < 50 | Weak trend and weak now |
 
+Each universe has its own board: F&O sectors are computed over F&O members only, Nifty
+500 sectors over Nifty 500 members only, with the same taxonomy and formulas. A stock in
+both counts in both. A notification uses the F&O board's label for an F&O stock and the
+Nifty 500 board's label otherwise.
+
 A sector with fewer than 3 members gets no label ("Too few stocks") and ranks after the
 labelled ones. Ranking is by score, then RS 20D, then name. Each sector is shown next to
 its NSE sector index (returns and MACD colour on the four timeframes) where one exists;
 indices are not part of the score.
 
-## 7. Statuses on the dashboard
+## Statuses on the dashboard
 
 | Status | Meaning |
 | --- | --- |

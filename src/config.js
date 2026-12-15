@@ -24,9 +24,10 @@ export const DEFAULTS = Object.freeze({
   port: 8765,
 
   // Scanning cadence and data-source politeness.
-  full_scan_seconds: 180, // every F&O stock
+  full_scan_seconds: 180, // every stock in both universes (about 500)
   hot_scan_seconds: 45, // only signals and near-signals
-  hot_list_size: 40,
+  hot_list_size: 40, // F&O stocks closest to a signal, rescanned every hot_scan_seconds
+  hot_list_size_n500: 20, // plus this many Nifty 500 stocks outside F&O
   max_requests_per_second: 6,
   concurrency: 4,
 

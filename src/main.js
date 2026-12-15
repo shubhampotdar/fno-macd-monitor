@@ -1,5 +1,5 @@
 /**
- * F&O MACD Monitor: entry point.
+ * MACD Monitor (F&O and Nifty 500): entry point.
  *
  *   bun src/main.js               run and open the dashboard
  *   bun src/main.js --background  run without opening the browser (login items, services)
@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import dashboardHtml from '../public/index.html' with { type: 'text' };
 import seedUniverseTsv from '../data/fno-universe.tsv' with { type: 'text' };
 import seedSectorsTsv from '../data/sectors.tsv' with { type: 'text' };
+import seedNifty500Tsv from '../data/nifty500.tsv' with { type: 'text' };
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
 import { MarketData } from './market-data.js';
@@ -24,7 +25,7 @@ import {
 } from './platform.js';
 import { startServer } from './server.js';
 
-export const VERSION = '4.0.0';
+export const VERSION = '5.0.0';
 
 const args = process.argv.filter((a) => a.startsWith('--'));
 const background = args.includes('--background');
@@ -74,6 +75,7 @@ const data = new MarketData({
   requestsPerSecond: config.max_requests_per_second,
   seedUniverseTsv,
   seedSectorsTsv,
+  seedNifty500Tsv,
   log,
 });
 const monitor = new Monitor({

@@ -1,6 +1,6 @@
 /**
- * Sector taxonomy. NSE's industry for each stock (data/sectors.tsv, refreshed daily)
- * is mapped to the sector the app shows; a curated override list splits NSE's broad
+ * Sector taxonomy. NSE's industry for each stock (data/sectors.tsv and data/nifty500.tsv,
+ * refreshed daily) is mapped to the sector the app shows; a curated override list splits NSE's broad
  * groups (Financial Services, Capital Goods) into the groups traders rotate between,
  * and pulls the technology names into six sub-sectors. Pure data, no I/O.
  */
@@ -24,24 +24,66 @@ export const INDUSTRY_SECTOR = {
   'Media Entertainment & Publication': 'Media',
 };
 
-/** Curated membership for sectors that differ from NSE's industry. */
+/**
+ * Curated membership for sectors that differ from NSE's industry. The first symbols of
+ * each list are F&O stocks; the rest (from `// Nifty 500`) are Nifty 500 members that
+ * are not in F&O.
+ */
 const CURATED = {
-  'IT Services': ['TCS', 'INFY', 'HCLTECH', 'WIPRO', 'TECHM', 'LTM', 'MPHASIS', 'COFORGE', 'PERSISTENT', 'SAGILITY'],
-  'Software & ER&D': ['OFSS', 'KPITTECH', 'TATAELXSI'],
-  'Internet Platforms': ['ETERNAL', 'SWIGGY', 'NYKAA', 'NAUKRI', 'DELHIVERY'],
-  'Fintech & Market Platforms': ['PAYTM', 'POLICYBZR', 'ANGELONE', 'BSE', 'CDSL', 'MCX', 'CAMS', 'KFINTECH', 'IEX'],
-  'Electronics & EMS': ['DIXON', 'KAYNES', 'SYRMA', 'AMBER', 'PGEL'],
+  'IT Services': ['TCS', 'INFY', 'HCLTECH', 'WIPRO', 'TECHM', 'LTM', 'MPHASIS', 'COFORGE', 'PERSISTENT', 'SAGILITY',
+    // Nifty 500
+    'FSL', 'ECLERX'],
+  'Software & ER&D': ['OFSS', 'KPITTECH', 'TATAELXSI',
+    // Nifty 500
+    'CYIENT', 'LTTS', 'TATATECH', 'INTELLECT'],
+  'Internet Platforms': ['ETERNAL', 'SWIGGY', 'NYKAA', 'NAUKRI', 'DELHIVERY',
+    // Nifty 500
+    'AFFLE', 'CARTRADE', 'FIRSTCRY', 'INDIAMART', 'MEESHO', 'PWL', 'TBOTEK', 'URBANCO'],
+  'Fintech & Market Platforms': ['PAYTM', 'POLICYBZR', 'ANGELONE', 'BSE', 'CDSL', 'MCX', 'CAMS', 'KFINTECH', 'IEX',
+    // Nifty 500
+    'GROWW', 'PINELABS', 'CHOICEIN', 'CRISIL'],
+  'Electronics & EMS': ['DIXON', 'KAYNES', 'SYRMA', 'AMBER', 'PGEL',
+    // Nifty 500
+    'CPPLUS', 'NETWEB'],
   'Telecom': ['BHARTIARTL', 'IDEA', 'INDUSTOWER'],
-  'Auto': ['ASHOKLEY'],
-  'Defence': ['BEL', 'BDL', 'HAL', 'MAZDOCK', 'COCHINSHIP', 'DATAPATTNS', 'SOLARINDS'],
+  'Auto': ['ASHOKLEY',
+    // Nifty 500
+    'ESCORTS', 'TMCV'],
+  'Chemicals': [
+    // Nifty 500
+    'GODREJIND'],
+  'Consumer Services': [
+    // Nifty 500
+    'IGIL'],
+  'Defence': ['BEL', 'BDL', 'HAL', 'MAZDOCK', 'COCHINSHIP', 'DATAPATTNS', 'SOLARINDS',
+    // Nifty 500
+    'AZAD', 'BEML', 'GRSE', 'HBLENGINE', 'MTARTECH', 'PTCIL', 'ZENTEC'],
   'Insurance & Wealth': ['HDFCLIFE', 'ICICIGI', 'ICICILIFE', 'LICI', 'SBILIFE', 'MFSL', 'HDFCAMC', 'NAM-INDIA', '360ONE',
-    'ANANDRATHI', 'MOTILALOFS'],
+    'ANANDRATHI', 'MOTILALOFS',
+    // Nifty 500
+    'ABSLAMC', 'AIIL', 'BAJAJHLDNG', 'CANHLIFE', 'GICRE', 'ICICIAMC', 'JMFINANCIL', 'NIACL', 'NUVAMA', 'STARHEALTH',
+    'TATAINVEST', 'UTIAMC'],
+  'Metals & Mining': [
+    // Nifty 500
+    'GALLANTT', 'GPIL', 'MMTC', 'SHYAMMETL'],
   'NBFC & Lenders': ['ABCAPITAL', 'BAJAJFINSV', 'BAJFINANCE', 'CHOLAFIN', 'JIOFIN', 'LICHSGFIN', 'LTF', 'MANAPPURAM',
-    'MUTHOOTFIN', 'PNBHOUSING', 'SBICARD', 'SHRIRAMFIN', 'IREDA', 'IRFC', 'PFC', 'RECLTD'],
+    'MUTHOOTFIN', 'PNBHOUSING', 'SBICARD', 'SHRIRAMFIN', 'IREDA', 'IRFC', 'PFC', 'RECLTD',
+    // Nifty 500
+    'AADHARHFC', 'AAVAS', 'APTUS', 'BAJAJHFL', 'CANFINHOME', 'CGCL', 'CHOLAHLDNG', 'CREDITACC', 'FIVESTAR', 'HDBFS',
+    'HOMEFIRST', 'HUDCO', 'IFCI', 'IIFL', 'M&MFIN', 'PIRAMALFIN', 'POONAWALLA', 'SAMMAANCAP', 'SUNDARMFIN', 'TATACAP'],
+  'Oil & Gas': [
+    // Nifty 500
+    'CMPDI'],
   'Private Banks': ['AUBANK', 'AXISBANK', 'BANDHANBNK', 'CUB', 'FEDERALBNK', 'HDFCBANK', 'ICICIBANK', 'IDFCFIRSTB',
-    'INDUSINDBK', 'KARURVYSYA', 'KOTAKBANK', 'RBLBANK', 'UJJIVANSFB', 'YESBANK'],
-  'PSU Banks': ['BANKBARODA', 'BANKINDIA', 'CANBK', 'INDIANB', 'MAHABANK', 'PNB', 'SBIN', 'UNIONBANK'],
-  'Renewables Equipment': ['INOXWIND', 'PREMIERENE', 'SUZLON', 'WAAREEENER'],
+    'INDUSINDBK', 'KARURVYSYA', 'KOTAKBANK', 'RBLBANK', 'UJJIVANSFB', 'YESBANK',
+    // Nifty 500
+    'J&KBANK'],
+  'PSU Banks': ['BANKBARODA', 'BANKINDIA', 'CANBK', 'INDIANB', 'MAHABANK', 'PNB', 'SBIN', 'UNIONBANK',
+    // Nifty 500
+    'CENTRALBK', 'IDBI', 'IOB', 'UCOBANK'],
+  'Renewables Equipment': ['INOXWIND', 'PREMIERENE', 'SUZLON', 'WAAREEENER',
+    // Nifty 500
+    'EMMVEE'],
 };
 
 /** Curated sectors that differ from NSE's industry. Keyed by NSE symbol. */

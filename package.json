@@ -1,6 +1,6 @@
 {
   "name": "fno-macd-monitor",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "Live multi-timeframe MACD crossover scanner for NSE F&O stocks, with desktop alerts and a dashboard.",
   "type": "module",
   "private": true,

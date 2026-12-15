@@ -1,5 +1,33 @@
 # Changelog
 
+## 4.0.0 — 2026-12-13
+
+- **Sector tracking.** Every F&O stock belongs to one of 27 sectors, from NSE's industry
+  list (niftyindices.com, refreshed daily, with a bundled copy in `data/sectors.tsv`)
+  plus curated groups: Private Banks, PSU Banks, NBFC & Lenders, Insurance & Wealth,
+  Defence, Renewables Equipment and more. Each sector gets a live 0–100 strength score
+  and a label (Leading, Improving, Weakening, Lagging) from MACD breadth on four
+  timeframes, the share of stocks above their 20/50-day EMAs, and returns against the
+  Nifty. Its NSE sector index is shown alongside (17 indices).
+- **Tech focus.** Technology is split into six sub-sectors (IT Services, Software &
+  ER&D, Internet Platforms, Fintech & Market Platforms, Electronics & EMS, Telecom). A
+  new Tech view shows their combined strength, the tech setups on both sides, and a
+  20-day leaderboard against the Nifty.
+- **Sector on every stock**: on signal cards (with "with / against the sector"), in
+  every table, as a filter and in search, and at the end of single-stock notifications,
+  e.g. `· IT Services (Leading)`. Sectors never change signals, scores or alerts.
+- **Dashboard redesign.** Three views (Signals, Sectors, Tech) with links that work
+  (`#sectors/IT%20Services`, `#tech`; old `#bear-wide` links still open). A sector pulse
+  strip; shorter band tabs on one row with a one-line explanation of each band; a "How
+  to read this page" legend; clickable summary tiles that filter the stock table; a
+  sortable All F&O stocks table with sector filter, 5-day return and "Showing N of M";
+  today's alerts from every band of the side; a coloured freshness indicator and "Data
+  as of" time after the close; a compact header and one-row tiles on phones.
+- **No external fonts.** The dashboard uses system fonts and makes no request outside
+  the app (it used to load Google Fonts).
+- **Fixed:** during the first scan of the day the dashboard kept showing the last
+  history-loading count; it now says the first scan is running.
+
 ## 3.0.0 — 2026-12-09
 
 - **Single codebase.** The Mac and Windows versions were two separate programs (Ruby

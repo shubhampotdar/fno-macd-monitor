@@ -11,8 +11,11 @@ import { addDays, addMonths, sleep } from './util.js';
 
 const UPSTOX = 'https://api.upstox.com/v3/historical-candle';
 const FNO_LIST_URL = 'https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv';
+const INDUSTRY_LIST_URL = 'https://www.niftyindices.com/IndexConstituent/ind_niftytotalmarket_list.csv';
 const INSTRUMENTS_URL = 'https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz';
 export const NIFTY_KEY = 'NSE_INDEX|Nifty 50';
+/** Fewer rows than this means the industry list download was truncated or changed format. */
+const MIN_INDUSTRY_ROWS = 300;
 
 const encodeKey = (key) => key.replace('|', '%7C').replace(/ /g, '%20');
 const safeFileName = (sym) => sym.replace(/[^A-Za-z0-9&_-]/g, '_');
@@ -40,18 +43,78 @@ export function parseUniverseTsv(text) {
   });
 }
 
+/** Splits one CSV line into fields, honouring double quotes ("a, b" and "" for a literal quote). */
+function splitCsvLine(line) {
+  const fields = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        quoted = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ',') {
+      fields.push(field);
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  fields.push(field);
+  return fields.map((f) => f.trim());
+}
+
+/**
+ * Parses niftyindices.com's index-constituent CSV into `{ sym, isin, industry }` rows.
+ * Columns are found by header name, so a reordered file still reads correctly.
+ */
+export function parseIndustryCsv(text) {
+  const lines = String(text || '').split(/\r?\n/).filter((line) => line.trim());
+  if (!lines.length) return [];
+  const header = splitCsvLine(lines[0]);
+  const col = { sym: header.indexOf('Symbol'), isin: header.indexOf('ISIN Code'), industry: header.indexOf('Industry') };
+  if (col.sym < 0 || col.industry < 0) return [];
+
+  const rows = [];
+  for (const line of lines.slice(1)) {
+    const fields = splitCsvLine(line);
+    const sym = fields[col.sym];
+    const industry = fields[col.industry];
+    if (sym && industry) rows.push({ sym, isin: col.isin >= 0 ? fields[col.isin] || '' : '', industry });
+  }
+  return rows;
+}
+
+/** Parses the bundled data/sectors.tsv: tab-separated symbol, ISIN, NSE industry. */
+export function parseSectorsTsv(text) {
+  return String(text || '').split('\n')
+    .map((line) => line.replace(/\r$/, '').split('\t'))
+    .filter(([sym, , industry]) => sym && industry)
+    .map(([sym, isin, industry]) => ({ sym, isin: isin || '', industry }));
+}
+
 export class MarketData {
   /**
    * @param {object} options
    * @param {string} options.cacheDir
    * @param {number} options.requestsPerSecond
    * @param {string} options.seedUniverseTsv bundled F&O list used when NSE can't be reached
+   * @param {string} [options.seedSectorsTsv] bundled industry list used when niftyindices.com can't be reached
    * @param {(msg:string) => void} options.log
    */
-  constructor({ cacheDir, requestsPerSecond, seedUniverseTsv, log }) {
+  constructor({ cacheDir, requestsPerSecond, seedUniverseTsv, seedSectorsTsv = '', log }) {
     this.cacheDir = cacheDir;
     this.minGapMs = 1000 / requestsPerSecond;
     this.seedUniverseTsv = seedUniverseTsv;
+    this.seedSectorsTsv = seedSectorsTsv;
     this.log = log;
     this.nextSlot = 0;
     this.backoffUntil = 0;
@@ -67,9 +130,9 @@ export class MarketData {
     if (slot > now) await sleep(slot - now);
   }
 
-  /** GET with up to four attempts. Returns text (or bytes), or null after the last failure. */
-  async get(url, { binary = false } = {}) {
-    for (let attempt = 1; attempt <= 4; attempt++) {
+  /** GET with up to `attempts` tries. Returns text (or bytes), or null after the last failure. */
+  async get(url, { binary = false, attempts = 4 } = {}) {
+    for (let attempt = 1; attempt <= attempts; attempt++) {
       await this.throttle();
       try {
         const res = await fetch(url, {
@@ -139,6 +202,31 @@ export class MarketData {
   }
 
   /**
+   * NSE industry of every listed stock, from niftyindices.com's Nifty Total Market list,
+   * cached per day. The bundled list fills any symbol today's download lacks; when the
+   * download fails, the last saved list (or the bundled one alone) is used.
+   * @returns {Promise<{sym:string, isin:string, industry:string}[]>}
+   */
+  async loadIndustries() {
+    const today = istToday();
+    const file = join(this.cacheDir, `industries-${today}.json`);
+    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+
+    const bundled = parseSectorsTsv(this.seedSectorsTsv);
+    let live = parseIndustryCsv(await this.get(INDUSTRY_LIST_URL, { attempts: 2 }));
+    if (live.length < MIN_INDUSTRY_ROWS) {
+      const previous = readdirSync(this.cacheDir).filter((f) => /^industries-.*\.json$/.test(f)).sort().pop();
+      live = previous ? JSON.parse(readFileSync(join(this.cacheDir, previous), 'utf8')) : [];
+      this.log(`Using the ${previous ? 'last saved' : 'bundled'} sector list`);
+    }
+    const bySym = new Map(bundled.map((row) => [row.sym, row]));
+    for (const row of live) bySym.set(row.sym, row);
+    const rows = [...bySym.values()];
+    writeFileSync(file, JSON.stringify(rows));
+    return rows;
+  }
+
+  /**
    * Completed daily (3 years) and hourly (6 months) bars up to yesterday, cached per day.
    * Returns null when the daily request fails.
    */
@@ -179,14 +267,15 @@ export class MarketData {
     return bars && bars.filter((b) => b.d === istToday());
   }
 
-  /** Deletes old history; keeps a week of F&O lists as a fallback. */
+  /** Deletes old history; keeps a week of F&O and industry lists as a fallback. */
   pruneCache() {
     const today = istToday();
     const weekAgo = addDays(today, -7);
     for (const entry of readdirSync(this.cacheDir)) {
       const oldHistory = entry.startsWith('hist-') && entry !== `hist-${today}`;
       const oldUniverse = entry.startsWith('universe-') && entry < `universe-${weekAgo}`;
-      if (oldHistory || oldUniverse) rmSync(join(this.cacheDir, entry), { recursive: true, force: true });
+      const oldIndustries = entry.startsWith('industries-') && entry < `industries-${weekAgo}`;
+      if (oldHistory || oldUniverse || oldIndustries) rmSync(join(this.cacheDir, entry), { recursive: true, force: true });
     }
   }
 }

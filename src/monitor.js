@@ -1,8 +1,8 @@
 /**
  * The scanning loop. Each trading day it loads price history for every F&O stock,
  * then during market hours it rescans everything every `full_scan_seconds` and the
- * stocks closest to a signal every `hot_scan_seconds`. Results feed the alert book
- * and the dashboard snapshot.
+ * stocks closest to a signal every `hot_scan_seconds`. Results feed the alert book,
+ * the sector board (information only) and the dashboard snapshot.
  */
 import { join } from 'node:path';
 import { AlertBook } from './alerts.js';
@@ -10,6 +10,8 @@ import { Analyzer } from './analyzer.js';
 import { SIDES, bandsFor } from './config.js';
 import { aggregateBars } from './indicators.js';
 import { NIFTY_KEY } from './market-data.js';
+import { indexKeys, indexName, industryLookup, resolveSector, UNCLASSIFIED } from './sector-map.js';
+import { buildSectorBoard, niftyReturns, readIndex } from './sectors.js';
 import { isWeekend, istParts, istToday, marketState } from './market-time.js';
 import { forEachConcurrent, round, sleep } from './util.js';
 
@@ -35,7 +37,7 @@ export class Monitor {
     this.setAwake = setAwake;
     this.log = log;
     this.appInfo = appInfo;
-    this.alerts = new AlertBook({ config, notify, log });
+    this.alerts = new AlertBook({ config, notify, log, describeSector: (result) => this.describeSector(result) });
 
     this.historyDate = null;
     this.universe = [];
@@ -44,6 +46,10 @@ export class Monitor {
     this.niftyHistory = [];
     this.niftyToday = null;
     this.results = new Map(); // sym -> latest analysis
+    this.indexHistory = new Map(); // sector index key -> { d, h }
+    this.indexToday = new Map(); // sector index key -> today's hourly bars
+    this.sectorBoard = null;
+    this.sectorBySector = new Map(); // sector name -> board entry
 
     this.phase = 'starting';
     this.progress = null;
@@ -102,9 +108,11 @@ export class Monitor {
   async loadDay() {
     this.phase = 'loading';
     this.universe = await this.data.loadUniverse();
+    await this.assignSectors();
     this.stocks = new Map(this.universe.map((s) => [s.sym, s]));
     this.history = new Map();
-    const total = this.universe.length + 1;
+    const keys = indexKeys();
+    const total = this.universe.length + 1 + keys.length;
     this.progress = [0, total];
     this.publish();
 
@@ -120,20 +128,74 @@ export class Monitor {
 
     const missing = this.universe.length - this.history.size;
     this.log(`History ready for ${this.history.size} stocks${missing > 0 ? ` (${missing} failed, will retry tomorrow)` : ''}`);
+
+    this.indexHistory = new Map();
+    this.indexToday = new Map();
+    await forEachConcurrent(keys, this.config.concurrency, async (key) => {
+      const history = await this.data.loadHistory(`IDX-${indexName(key)}`, key);
+      if (history) this.indexHistory.set(key, history);
+      this.progress = [++done, total];
+    });
+    this.log(`Sector indices: ${this.indexHistory.size}/${keys.length} loaded`);
     this.historyDate = istToday();
     this.progress = null;
+    this.publish();
     this.alerts.open(join(this.dataDir, `alerts-${this.historyDate}.jsonl`));
     this.data.pruneCache();
   }
 
-  /** Analyzes `symbols` with today's live bars and updates results and alerts. */
+  /** Sets `industry` and `sector` on every stock of the universe, from the day's industry list. */
+  async assignSectors() {
+    const lookup = industryLookup(await this.data.loadIndustries());
+    for (const stock of this.universe) {
+      stock.industry = lookup(stock) ?? null;
+      stock.sector = resolveSector(stock.sym, stock.industry ?? undefined);
+    }
+    const sectors = new Set(this.universe.map((s) => s.sector));
+    this.log(`Sectors: ${this.universe.length} stocks in ${sectors.size} sectors`);
+    const unknown = this.universe.filter((s) => s.sector === UNCLASSIFIED).map((s) => s.sym);
+    if (unknown.length) {
+      this.log(`Sector unknown for ${unknown.join(', ')}: run scripts/refresh-sectors.js or add them to SECTOR_OVERRIDES`);
+    }
+  }
+
+  /** "IT Services (Leading)" for notifications, or just the sector when it has no label yet. */
+  describeSector(result) {
+    if (!result.sector) return null;
+    const label = this.sectorBySector.get(result.sector)?.label;
+    return label ? `${result.sector} (${label})` : result.sector;
+  }
+
+  /** Today's bars for every sector index (full scans only); a failed fetch keeps the previous bars. */
+  async refreshIndices() {
+    await forEachConcurrent([...this.indexHistory.keys()], this.config.concurrency, async (key) => {
+      const bars = await this.data.intraday(key);
+      if (bars) this.indexToday.set(key, bars);
+    });
+  }
+
+  /** Recomputes sector strength from the latest results. Cheap: runs after every scan. */
+  rebuildSectors(analyzer) {
+    const timeframes = analyzer.timeframes.bind(analyzer);
+    const readings = new Map();
+    for (const [key, history] of this.indexHistory) {
+      const reading = readIndex(key, history, this.indexToday.get(key) || [], timeframes);
+      if (reading) readings.set(key, reading);
+    }
+    this.sectorBoard = buildSectorBoard([...this.results.values()], readings, niftyReturns(this.niftyHistory, this.niftyToday));
+    this.sectorBySector = new Map(this.sectorBoard.list.map((s) => [s.name, s]));
+  }
+
+  /** Analyzes `symbols` with today's live bars and updates results, sectors and alerts. */
   async scan(symbols, kind) {
     const started = Date.now();
     this.phase = 'scanning';
+    if (kind === 'full') this.publish();
     const niftyBars = await this.data.intraday(NIFTY_KEY);
     this.niftyToday = niftyBars?.length ? aggregateBars(niftyBars) : null;
     const analyzer = new Analyzer(this.niftyHistory, this.niftyToday, this.config);
     const preOpen = marketState() === 'pre-open';
+    if (kind === 'full' && !preOpen) await this.refreshIndices();
 
     const scanned = new Map();
     await forEachConcurrent(symbols, this.config.concurrency, async (sym) => {
@@ -150,6 +212,7 @@ export class Monitor {
     });
 
     for (const [sym, result] of scanned) this.results.set(sym, result);
+    this.rebuildSectors(analyzer);
     this.alerts.update([...scanned.values()], this.results);
 
     this.lastDuration = round((Date.now() - started) / 1000, 1);
@@ -192,7 +255,8 @@ export class Monitor {
       const previous = this.niftyToday ? this.niftyHistory.at(-1) : this.niftyHistory.at(-2);
       if (previous) nifty = { ltp: current.c, chg: round((current.c / previous.c - 1) * 100, 2) };
     }
-    const bandList = (side) => bandsFor(this.config, side).map((b) => ({ id: b.id, label: b.label, unit: b.unit || 'rs' }));
+    const bandList = (side) => bandsFor(this.config, side)
+      .map((b) => ({ id: b.id, label: b.label, unit: b.unit || 'rs', min: b.min, max: b.max }));
 
     this.snapshotJson = JSON.stringify({
       generated_at: new Date().toISOString(),
@@ -212,6 +276,7 @@ export class Monitor {
       sides: Object.entries(SIDES).map(([id, info]) => ({ id, label: info.title, bands: bandList(id) })),
       ...this.appInfo,
       autostart: this.appInfo.autostart?.(),
+      sectors: this.sectorBoard,
       stocks: [...this.results.values()].map(toSnapshot),
       alerts: this.alerts.recent(),
     });
@@ -222,7 +287,7 @@ const round3 = (v) => (v == null ? null : round(v, 3));
 
 /** The subset of an analysis result the dashboard needs, with numbers trimmed. */
 function toSnapshot(r) {
-  if (!r.tf) return { sym: r.sym, name: r.name, status: r.excl.length ? 'excluded' : 'nodata', excl: r.excl };
+  if (!r.tf) return { sym: r.sym, name: r.name, sector: r.sector, status: r.excl.length ? 'excluded' : 'nodata', excl: r.excl };
   const interesting = Object.values(r.sides).some((s) => ['signal', 'coming', 'aligned', 'pullback', 'outband'].includes(s.status));
   const tf = {};
   for (const [name, t] of Object.entries(r.tf)) {
@@ -250,9 +315,13 @@ function toSnapshot(r) {
   return {
     sym: r.sym,
     name: r.name,
+    sector: r.sector,
     lot: r.lot,
     ltp: r.ltp,
     chg: round(r.chg, 2),
+    ret5: round(r.ret5, 2),
+    ret20: round(r.ret20, 2),
+    rs5: round(r.rs5, 2),
     status: r.status,
     excl: r.excl,
     vol_ratio: round(r.vol_ratio, 2),

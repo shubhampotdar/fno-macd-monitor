@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { parseCandles, parseUniverseTsv } from '../src/market-data.js';
+import { parseCandles, parseIndustryCsv, parseSectorsTsv, parseUniverseTsv } from '../src/market-data.js';
 
 test('parseCandles sorts oldest first and splits date and time', () => {
   const body = JSON.stringify({
@@ -28,4 +28,27 @@ test('parseUniverseTsv reads symbol, name, lot and key (Windows line endings too
     { sym: 'RELIANCE', name: 'RELIANCE INDUSTRIES LTD', lot: 500, key: 'NSE_EQ|INE002A01018' },
     { sym: 'TCS', name: 'TCS LTD', lot: 175, key: 'NSE_EQ|INE467B01029' },
   ]);
+});
+
+test('parseIndustryCsv finds columns by header name and handles quotes, CRLF and blank lines', () => {
+  const csv = 'Symbol,ISIN Code,Company Name,Industry,Series\r\n'
+    + 'TCS,INE467B01029,Tata Consultancy Services Ltd.,Information Technology,EQ\r\n'
+    + '\r\n'
+    + 'MM,INE101A01026,"Mahindra & Mahindra, Ltd.",Automobile and Auto Components,EQ\r\n'
+    + 'BROKEN\r\n';
+  expect(parseIndustryCsv(csv)).toEqual([
+    { sym: 'TCS', isin: 'INE467B01029', industry: 'Information Technology' },
+    { sym: 'MM', isin: 'INE101A01026', industry: 'Automobile and Auto Components' },
+  ]);
+  expect(parseIndustryCsv(null)).toEqual([]);
+  expect(parseIndustryCsv('Name,Value\nA,1\n')).toEqual([]);
+});
+
+test('parseSectorsTsv reads what refresh-sectors.js writes', () => {
+  const rows = [
+    { sym: 'TCS', isin: 'INE467B01029', industry: 'Information Technology' },
+    { sym: 'SBIN', isin: 'INE062A01020', industry: 'Financial Services' },
+  ];
+  const tsv = `${rows.map((r) => `${r.sym}\t${r.isin}\t${r.industry}`).join('\r\n')}\n`;
+  expect(parseSectorsTsv(tsv)).toEqual(rows);
 });

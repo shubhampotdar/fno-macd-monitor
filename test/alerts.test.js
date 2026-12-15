@@ -126,3 +126,26 @@ describe('lifecycle', () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+describe('sector annotation', () => {
+  test('a single-stock notification ends with the sector, and the alert records it', () => {
+    const withSector = new AlertBook({
+      config: DEFAULTS,
+      notify: (title, body) => sent.push({ title, body }),
+      log: () => {},
+      describeSector: () => 'IT Services (Leading)',
+    });
+    const tcs = { ...result('TCS', { bull: ['wide'] }), sector: 'IT Services' };
+    withSector.update([tcs], new Map([['TCS', tcs]]));
+    withSector.update([tcs], new Map([['TCS', tcs]]));
+    expect(sent[0].body).toBe('₹100.00 · buy above 101, SL 95, T1 113 · High conviction · IT Services (Leading)');
+    expect(withSector.alerts[0].sector).toBe('IT Services');
+  });
+
+  test('without a sector the body is unchanged', () => {
+    scan(result('AAA', { bull: ['wide'] }));
+    scan(result('AAA', { bull: ['wide'] }));
+    expect(sent[0].body).toBe('₹100.00 · buy above 101, SL 95, T1 113 · High conviction');
+    expect(book.alerts[0].sector).toBeNull();
+  });
+});

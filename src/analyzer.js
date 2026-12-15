@@ -48,17 +48,18 @@ export class Analyzer {
       this.niftyMove.set(bar.d, { ret: bar.c / prev.c - 1, gap: bar.o / prev.c - 1 });
     }
     const n = this.nifty.length;
+    this.niftyReturn5 = n > 5 ? this.nifty[n - 1].c / this.nifty[n - 6].c - 1 : 0;
     this.niftyReturn20 = n > 20 ? this.nifty[n - 1].c / this.nifty[n - 21].c - 1 : 0;
     this.niftyReturn60 = n > 60 ? this.nifty[n - 1].c / this.nifty[n - 61].c - 1 : 0;
   }
 
   /**
-   * @param {{sym:string,name:string,lot:number}} stock
+   * @param {{sym:string,name:string,lot:number,sector?:string}} stock
    * @param {{d:object[],h:object[]}} history completed daily and hourly bars
    * @param {object[]} todayBars today's hourly bars (empty outside market hours)
    */
   analyze(stock, history, todayBars = []) {
-    const result = { sym: stock.sym, name: stock.name, lot: stock.lot, excl: [] };
+    const result = { sym: stock.sym, name: stock.name, lot: stock.lot, sector: stock.sector ?? null, excl: [] };
 
     const { daily: cleanDaily, hourly: cleanHourly, note } = trimCorporateAction(history);
     const today = todayBars.length ? aggregateBars(todayBars) : null;
@@ -108,9 +109,12 @@ export class Analyzer {
     const closes = daily.map((b) => b.c);
     const atrDaily = atr(daily);
     const n = daily.length;
+    const return5 = daily[n - 1].c / daily[n - 6].c - 1;
     const return20 = daily[n - 1].c / daily[n - 21].c - 1;
     const return60 = n > 60 ? daily[n - 1].c / daily[n - 61].c - 1 : return20;
     const prior20 = sliceFromEnd(daily, -21, -2);
+    const ema20 = ema(closes, 20).at(-1);
+    const ema50 = ema(closes, 50).at(-1);
 
     return {
       normalDays,
@@ -122,12 +126,18 @@ export class Analyzer {
         atr_pct: (atrDaily / last.c) * 100,
         rs20: (return20 - this.niftyReturn20) * 100,
         rs60: (return60 - this.niftyReturn60) * 100,
+        // Sector evidence only (src/sectors.js); not used by the signal rules or the score.
+        ret5: return5 * 100,
+        ret20: return20 * 100,
+        rs5: (return5 - this.niftyReturn5) * 100,
+        above_ema20: last.c > ema20,
+        above_ema50: last.c > ema50,
       },
       levels: {
         last,
         atrDaily,
-        ema20: ema(closes, 20).at(-1),
-        ema50: ema(closes, 50).at(-1),
+        ema20,
+        ema50,
         ema200: ema(closes, 200).at(-1),
         high20Prior: maxOf(prior20.map((b) => b.h)),
         high20: maxOf(lastN(daily, 20).map((b) => b.h)),

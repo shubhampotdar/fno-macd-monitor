@@ -129,3 +129,20 @@ describe('exclusions (Step 2)', () => {
     expect(Object.keys(result.sides)).toEqual(['bull', 'bear']);
   });
 });
+
+describe('sector evidence fields', () => {
+  test('a result carries the stock\'s sector and finite 5- and 20-day returns', () => {
+    const result = analyzer.analyze({ ...stock('TEST'), sector: 'IT Services' }, history(hourlySeries({ days: DAYS })), []);
+    expect(result.sector).toBe('IT Services');
+    for (const field of ['ret5', 'ret20', 'rs5']) expect(Number.isFinite(result[field])).toBe(true);
+    expect(typeof result.above_ema20).toBe('boolean');
+    expect(typeof result.above_ema50).toBe('boolean');
+    expect(analyze({}).sector).toBeNull();
+  });
+
+  test('a steadily rising chart is up over 20 days and above its 50-day EMA', () => {
+    const result = analyze({ trend: 0.002, slowAmp: 0, fastAmp: 0.001 });
+    expect(result.ret20).toBeGreaterThan(0);
+    expect(result.above_ema50).toBe(true);
+  });
+});

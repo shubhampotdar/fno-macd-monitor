@@ -113,7 +113,61 @@ Score out of 100, mirrored for the bearish side:
 | Medium risk | 55–69 | 0.75% | Yes |
 | Low risk | below 55, or stop wider than 3 ATR | 0.5% | Shown on the dashboard only |
 
-## Statuses on the dashboard
+## 6. Sectors (information only)
+
+Sectors are context. **They do not affect signals, bands, exclusions, the stock score,
+tiers, the tradeable rule or alerts.** A notification only gains the stock's sector at
+the end of its text.
+
+### Taxonomy
+
+Each stock's NSE industry comes from niftyindices.com's Nifty Total Market list
+(refreshed daily; `data/sectors.tsv` is the bundled fallback). The sector is, in order:
+a curated override for the stock (`SECTOR_OVERRIDES` in `src/sector-map.js`), else the
+mapped NSE industry, else the industry name itself, else `Unclassified`. The curated
+groups split NSE's broad Financial Services and Capital Goods industries (Private Banks,
+PSU Banks, NBFC & Lenders, Insurance & Wealth, Defence, Renewables Equipment) and gather
+the technology names into six sub-sectors: IT Services, Software & ER&D, Internet
+Platforms, Fintech & Market Platforms, Electronics & EMS, and Telecom. Their union is the
+**Technology** aggregate.
+
+### Metrics
+
+A sector's members are its stocks with enough history for MACD on all four timeframes;
+excluded stocks still count (exclusion is about trade safety, their price action is
+still evidence).
+
+| Metric | Definition |
+| --- | --- |
+| Breadth 1H / 4H / 2D / W | % of members with a green MACD histogram on that timeframe |
+| Above 20 / 50 EMA | % of members whose close is above their 20- / 50-day EMA |
+| 1D, 5D, 20D | median return of the members, % |
+| RS 5D, RS 20D | median of each member's return minus the Nifty 50's, percentage points |
+| Signals, coming, aligned | members at each status, per side |
+| Leaders, laggards | the members with the highest and lowest 5-day RS (up to 3 each, never the same stock in both) |
+
+### Score and label
+
+```
+clamp(x) = min(100, max(0, x))
+long  = 0.4 × mean(breadth 2D, breadth W) + 0.3 × above50 + 0.3 × clamp(50 + 10 × RS 20D)
+short = 0.4 × mean(breadth 1H, breadth 4H) + 0.3 × above20 + 0.3 × clamp(50 + 20 × RS 5D)
+score = round((long + short) / 2)      // 0..100, 50 is neutral
+```
+
+| Label | Rule | Meaning |
+| --- | --- | --- |
+| Leading | long ≥ 50 and short ≥ 50 | Strong trend and strong right now |
+| Improving | long < 50 and short ≥ 50 | Weak trend, turning up now |
+| Weakening | long ≥ 50 and short < 50 | Strong trend, losing steam now |
+| Lagging | long < 50 and short < 50 | Weak trend and weak now |
+
+A sector with fewer than 3 members gets no label ("Too few stocks") and ranks after the
+labelled ones. Ranking is by score, then RS 20D, then name. Each sector is shown next to
+its NSE sector index (returns and MACD colour on the four timeframes) where one exists;
+indices are not part of the score.
+
+## 7. Statuses on the dashboard
 
 | Status | Meaning |
 | --- | --- |
@@ -124,3 +178,8 @@ Score out of 100, mirrored for the bearish side:
 | Aligned, 1H on the other side | 4H, 2D and weekly agree; the 1H hasn't crossed yet |
 | Not aligned | The higher timeframes don't agree |
 | Excluded | Failed a Step 2 rule (the reason is shown) |
+
+Sector labels (Sectors and Tech views, sector chips): **Leading**, **Improving**,
+**Weakening**, **Lagging** or "Too few stocks"; see section 6. A signal card says
+"with the sector" when a bullish trade sits in a Leading or Improving sector (or a
+bearish one in a Weakening or Lagging sector) and "against the sector" otherwise.

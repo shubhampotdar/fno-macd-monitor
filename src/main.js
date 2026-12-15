@@ -14,6 +14,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import dashboardHtml from '../public/index.html' with { type: 'text' };
 import seedUniverseTsv from '../data/fno-universe.tsv' with { type: 'text' };
+import seedSectorsTsv from '../data/sectors.tsv' with { type: 'text' };
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
 import { MarketData } from './market-data.js';
@@ -23,7 +24,7 @@ import {
 } from './platform.js';
 import { startServer } from './server.js';
 
-export const VERSION = '3.0.0';
+export const VERSION = '4.0.0';
 
 const args = process.argv.filter((a) => a.startsWith('--'));
 const background = args.includes('--background');
@@ -72,6 +73,7 @@ const data = new MarketData({
   cacheDir: join(dataDir, 'cache'),
   requestsPerSecond: config.max_requests_per_second,
   seedUniverseTsv,
+  seedSectorsTsv,
   log,
 });
 const monitor = new Monitor({

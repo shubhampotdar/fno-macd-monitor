@@ -24,12 +24,14 @@ export class AlertBook {
    * @param {(title:string, body:string) => void} options.notify
    * @param {(msg:string) => void} options.log
    * @param {() => Date} [options.now]
+   * @param {(result: object) => string|null} [options.describeSector] text appended to single-stock notifications
    */
-  constructor({ config, notify, log, now = () => new Date() }) {
+  constructor({ config, notify, log, now = () => new Date(), describeSector = () => null }) {
     this.config = config;
     this.notify = notify;
     this.log = log;
     this.now = now;
+    this.describeSector = describeSector;
     this.file = null;
     this.alerts = [];
     this.byKey = new Map();
@@ -103,6 +105,7 @@ export class AlertBook {
       band: band.id,
       band_label: band.label,
       sym: result.sym,
+      sector: result.sector ?? null,
       at: this.now().toISOString(),
       cross_t: sideResult.cross_t,
       price: result.ltp,
@@ -153,9 +156,11 @@ export class AlertBook {
     for (const { result, side, labels } of groups) {
       const info = SIDES[side];
       const s = result.sides[side];
+      const sector = this.describeSector(result);
       this.notify(
         `${info.title} MACD crossover: ${result.sym} (${labels.join(' & ')})`,
-        `₹${result.ltp.toFixed(2)} · ${info.verb} ${s.plan.entry}, SL ${s.plan.sl}, T1 ${s.plan.t1} · ${s.tier}`,
+        `₹${result.ltp.toFixed(2)} · ${info.verb} ${s.plan.entry}, SL ${s.plan.sl}, T1 ${s.plan.t1} · ${s.tier}`
+          + (typeof sector === 'string' ? ` · ${sector}` : ''),
       );
     }
   }

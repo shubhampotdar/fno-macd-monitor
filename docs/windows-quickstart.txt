@@ -13,10 +13,13 @@ FIRST TIME
    starts" so you never have to open it by hand.
 
 EVERY DAY
-- At the top are two big tabs: "Bullish" (buy setups) and "Bearish"
+- On the Signals page are two big tabs: "Bullish" (buy setups) and "Bearish"
   (sell/short setups). Each has six range tabs for where the 1 Hour MACD
   sat at the crossover: 0 to -1 (bullish) / 0 to +1 (bearish), -10 to +10,
   and +/-0.3%, 0.5%, 3%, 5% of the share price.
+- The "Sectors" button at the top shows which sectors are strongest right
+  now, and "Tech" shows the technology stocks. Leading = strong and still
+  rising, Lagging = weak. Sectors are for information; they never change alerts.
 - Keep the computer on during market hours (9:15 am to 3:30 pm).
   The app stops the computer from going to sleep during those hours.
 - When a stock meets all the conditions, a pop-up appears in the corner of

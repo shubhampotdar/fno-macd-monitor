@@ -1,24 +1,31 @@
 /**
- * Market data: the NSE F&O and Nifty 500 stock lists and candles from Upstox's public
- * historical-candle API (no login needed). Requests are rate limited and retried;
- * history is cached on disk for the day so restarts are instant.
+ * Market data: the NSE F&O, Nifty 500 and full NSE equity lists and candles from Upstox's
+ * public historical-candle API (no login needed). Requests are rate limited (with a low
+ * priority for the NSE-only scan) and retried; history is cached on disk for the day so
+ * restarts are instant.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { istToday } from './market-time.js';
+import { RateLimiter } from './rate-limiter.js';
 import { addDays, addMonths, sleep } from './util.js';
 
 const UPSTOX = 'https://api.upstox.com/v3/historical-candle';
 const FNO_LIST_URL = 'https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv';
 const INDUSTRY_LIST_URL = 'https://www.niftyindices.com/IndexConstituent/ind_niftytotalmarket_list.csv';
 const NIFTY500_LIST_URL = 'https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv';
+const NSE_EQUITY_URL = 'https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv';
 const INSTRUMENTS_URL = 'https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz';
 export const NIFTY_KEY = 'NSE_INDEX|Nifty 50';
 /** Fewer rows than this means the industry list download was truncated or changed format. */
 const MIN_INDUSTRY_ROWS = 300;
 /** Fewer mapped Nifty 500 members than this means the download or the instrument join went wrong. */
 const MIN_NIFTY500_ROWS = 450;
+/** Fewer mapped NSE equities than this means the equity list download or the join went wrong. */
+const MIN_NSE_ROWS = 1500;
+/** Only the regular equity series. BE and BZ are trade-for-trade (no intraday trading) and SME series are a separate market. */
+const NSE_SERIES = new Set(['EQ']);
 
 const encodeKey = (key) => key.replace('|', '%7C').replace(/ /g, '%20');
 const safeFileName = (sym) => sym.replace(/[^A-Za-z0-9&_-]/g, '_');
@@ -142,6 +149,49 @@ export function mapToInstruments(rows, instruments) {
   return list;
 }
 
+/**
+ * Parses NSE's list of listed equities (EQUITY_L.csv) into `{ sym, name, series, isin }`
+ * rows for the regular EQ series. Columns are found by header name (NSE pads some with spaces).
+ */
+export function parseEquityListCsv(text) {
+  const lines = String(text || '').split(/\r?\n/).filter((line) => line.trim());
+  if (!lines.length) return [];
+  const header = splitCsvLine(lines[0]).map((h) => h.toUpperCase());
+  const col = { sym: header.indexOf('SYMBOL'), name: header.indexOf('NAME OF COMPANY'), series: header.indexOf('SERIES'), isin: header.indexOf('ISIN NUMBER') };
+  if (col.sym < 0 || col.series < 0 || col.isin < 0) return [];
+  const rows = [];
+  for (const line of lines.slice(1)) {
+    const fields = splitCsvLine(line);
+    const [sym, series, isin] = [fields[col.sym], fields[col.series], fields[col.isin]];
+    if (sym && isin && NSE_SERIES.has(series)) rows.push({ sym, name: fields[col.name] || sym, series, isin });
+  }
+  return rows;
+}
+
+/**
+ * Joins NSE equity-list rows to Upstox instrument keys: by ISIN, falling back to the
+ * trading symbol, plain equities only. Rows with no instrument are left out.
+ * @param {{sym:string, name:string, isin:string}[]} rows
+ * @param {{bySymbol: Map<string, object>, byIsin: Map<string, object>}} instruments NSE_EQ instruments
+ * @returns {{sym:string, name:string, lot:null, key:string}[]}
+ */
+export function mapEquities(rows, instruments) {
+  const list = [];
+  for (const row of rows) {
+    const inst = instruments.byIsin.get(row.isin) || instruments.bySymbol.get(row.sym);
+    if (inst && inst.instrument_type === 'EQ') list.push({ sym: row.sym, name: row.name, lot: null, key: inst.instrument_key });
+  }
+  return list;
+}
+
+/** Parses the bundled data/nse-equities.tsv: tab-separated symbol, company name, Upstox instrument key. */
+export function parseNseEquitiesTsv(text) {
+  return String(text || '').split('\n')
+    .map((line) => line.replace(/\r$/, '').split('\t'))
+    .filter(([sym, , key]) => sym && key)
+    .map(([sym, name, key]) => ({ sym, name: name || sym, lot: null, key }));
+}
+
 /** Parses the bundled data/sectors.tsv: tab-separated symbol, ISIN, NSE industry. */
 export function parseSectorsTsv(text) {
   return String(text || '').split('\n')
@@ -158,47 +208,50 @@ export class MarketData {
    * @param {string} options.seedUniverseTsv bundled F&O list used when NSE can't be reached
    * @param {string} [options.seedSectorsTsv] bundled industry list used when niftyindices.com can't be reached
    * @param {string} [options.seedNifty500Tsv] bundled Nifty 500 list used when niftyindices.com can't be reached
+   * @param {string} [options.seedNseTsv] bundled NSE equity list used when NSE can't be reached
    * @param {(msg:string) => void} options.log
    */
-  constructor({ cacheDir, requestsPerSecond, seedUniverseTsv, seedSectorsTsv = '', seedNifty500Tsv = '', log }) {
+  constructor({ cacheDir, requestsPerSecond, seedUniverseTsv, seedSectorsTsv = '', seedNifty500Tsv = '', seedNseTsv = '', log }) {
     this.cacheDir = cacheDir;
-    this.minGapMs = 1000 / requestsPerSecond;
+    this.limiter = new RateLimiter(1000 / requestsPerSecond);
     this.seedUniverseTsv = seedUniverseTsv;
     this.seedSectorsTsv = seedSectorsTsv;
     this.seedNifty500Tsv = seedNifty500Tsv;
+    this.seedNseTsv = seedNseTsv;
     this.instruments = null; // { date, promise } for the day's NSE equity instruments
     this.log = log;
-    this.nextSlot = 0;
-    this.backoffUntil = 0;
     this.failedRequests = 0;
     mkdirSync(cacheDir, { recursive: true });
   }
 
-  /** Waits for the next request slot so we never exceed the configured rate. */
-  async throttle() {
-    const now = Date.now();
-    const slot = Math.max(now, this.nextSlot, this.backoffUntil);
-    this.nextSlot = slot + this.minGapMs;
-    if (slot > now) await sleep(slot - now);
-  }
-
-  /** GET with up to `attempts` tries. Returns text (or bytes), or null after the last failure. */
-  async get(url, { binary = false, attempts = 4 } = {}) {
+  /**
+   * GET with up to `attempts` tries, each taking a rate-limiter slot. Returns text (or
+   * bytes), or null after the last failure.
+   * @param {string} url
+   * @param {{binary?: boolean, attempts?: number, priority?: 'high'|'low'}} [options]
+   */
+  async get(url, { binary = false, attempts = 4, priority = 'high' } = {}) {
     for (let attempt = 1; attempt <= attempts; attempt++) {
-      await this.throttle();
+      await this.limiter.acquire(priority);
+      let status = 0;
+      let body = null;
       try {
         const res = await fetch(url, {
           headers: { Accept: '*/*', 'User-Agent': 'fno-macd-monitor' },
           signal: AbortSignal.timeout(25_000),
         });
-        if (res.status === 200) return binary ? new Uint8Array(await res.arrayBuffer()) : await res.text();
-        if (res.status === 429) {
-          this.log('Rate limited by the data source; pausing 30s');
-          this.backoffUntil = Date.now() + 30_000;
-        } else {
-          await sleep(1500 * attempt);
-        }
+        status = res.status;
+        if (status === 200) body = binary ? new Uint8Array(await res.arrayBuffer()) : await res.text();
       } catch {
+        // network error or timeout: retried below
+      } finally {
+        this.limiter.release(priority);
+      }
+      if (body != null) return body;
+      if (status === 429) {
+        this.log('Rate limited by the data source; pausing 30s');
+        this.limiter.pauseUntil(Date.now() + 30_000);
+      } else {
         await sleep(1500 * attempt);
       }
     }
@@ -309,6 +362,35 @@ export class MarketData {
   }
 
   /**
+   * Today's NSE equities (regular EQ series) with Upstox instrument keys, from NSE's list
+   * of listed companies; falls back to the most recent saved list, then to the bundled one.
+   * @returns {Promise<{sym:string, name:string, lot:null, key:string}[]>}
+   */
+  async loadNseEquities() {
+    const today = istToday();
+    const file = join(this.cacheDir, `nse-${today}.json`);
+    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+
+    let list = await this.fetchNseEquities();
+    if (!list) {
+      const previous = readdirSync(this.cacheDir).filter((f) => /^nse-.*\.json$/.test(f)).sort().pop();
+      list = previous ? JSON.parse(readFileSync(join(this.cacheDir, previous), 'utf8')) : parseNseEquitiesTsv(this.seedNseTsv);
+      this.log(`Using the ${previous ? 'last saved' : 'bundled'} NSE equity list (${list.length} stocks)`);
+    }
+    writeFileSync(file, JSON.stringify(list));
+    return list;
+  }
+
+  async fetchNseEquities() {
+    const rows = parseEquityListCsv(await this.get(NSE_EQUITY_URL, { attempts: 2 }));
+    const instruments = rows.length ? await this.loadInstruments() : null;
+    if (!instruments) return null;
+    const list = mapEquities(rows, instruments);
+    if (list.length < rows.length) this.log(`NSE equities: no Upstox instrument for ${rows.length - list.length} of ${rows.length}`);
+    return list.length >= MIN_NSE_ROWS ? list : null;
+  }
+
+  /**
    * NSE industry of every listed stock, from niftyindices.com's Nifty Total Market list,
    * cached per day. The bundled list fills any symbol today's download lacks; when the
    * download fails, the last saved list (or the bundled one alone) is used.
@@ -336,8 +418,15 @@ export class MarketData {
   /**
    * Completed daily (3 years) and hourly (6 months) bars up to yesterday, cached per day.
    * Returns null when the daily request fails.
+   *
+   * `screen` sees the daily bars first. When it returns a value, that value is cached and
+   * returned in place of the history and the hourly bars are never fetched: the NSE-only
+   * scan uses this to skip stocks that its daily data already rules out.
+   * @param {string} sym
+   * @param {string} key Upstox instrument key
+   * @param {{priority?: 'high'|'low', screen?: (daily: object[]) => object|null}} [options]
    */
-  async loadHistory(sym, key) {
+  async loadHistory(sym, key, { priority = 'high', screen = null } = {}) {
     const today = istToday();
     const dir = join(this.cacheDir, `hist-${today}`);
     mkdirSync(dir, { recursive: true });
@@ -352,29 +441,35 @@ export class MarketData {
 
     const yesterday = addDays(today, -1);
     const base = `${UPSTOX}/${encodeKey(key)}`;
-    const daily = parseCandles(await this.get(`${base}/days/1/${yesterday}/${addMonths(yesterday, -36)}`));
-    if (!daily) return null;
+    const fetched = parseCandles(await this.get(`${base}/days/1/${yesterday}/${addMonths(yesterday, -36)}`, { priority }));
+    if (!fetched) return null;
+    const daily = fetched.filter((b) => b.d < today);
+    const screened = screen?.(daily);
+    if (screened) {
+      writeFileSync(file, JSON.stringify(screened));
+      return screened;
+    }
     // The API serves at most one quarter of hourly candles per request, so ask for two.
-    const recent = parseCandles(await this.get(`${base}/hours/1/${yesterday}/${addDays(yesterday, -90)}`)) || [];
-    const older = parseCandles(await this.get(`${base}/hours/1/${addDays(yesterday, -91)}/${addDays(yesterday, -181)}`)) || [];
+    const recent = parseCandles(await this.get(`${base}/hours/1/${yesterday}/${addDays(yesterday, -90)}`, { priority })) || [];
+    const older = parseCandles(await this.get(`${base}/hours/1/${addDays(yesterday, -91)}/${addDays(yesterday, -181)}`, { priority })) || [];
 
     const seen = new Set();
     const hourly = [...older, ...recent]
       .filter((b) => !seen.has(b.t) && seen.add(b.t))
       .sort((a, b) => (a.t < b.t ? -1 : 1))
       .filter((b) => b.d < today);
-    const history = { d: daily.filter((b) => b.d < today), h: hourly };
+    const history = { d: daily, h: hourly };
     writeFileSync(file, JSON.stringify(history));
     return history;
   }
 
   /** Today's hourly bars, including the one still forming. Null if the request failed. */
-  async intraday(key) {
-    const bars = parseCandles(await this.get(`${UPSTOX}/intraday/${encodeKey(key)}/hours/1`));
+  async intraday(key, { priority = 'high' } = {}) {
+    const bars = parseCandles(await this.get(`${UPSTOX}/intraday/${encodeKey(key)}/hours/1`, { priority }));
     return bars && bars.filter((b) => b.d === istToday());
   }
 
-  /** Deletes old history; keeps a week of F&O, Nifty 500 and industry lists as a fallback. */
+  /** Deletes old history; keeps a week of F&O, Nifty 500, NSE and industry lists as a fallback. */
   pruneCache() {
     const today = istToday();
     const weekAgo = addDays(today, -7);
@@ -383,7 +478,8 @@ export class MarketData {
       const oldUniverse = entry.startsWith('universe-') && entry < `universe-${weekAgo}`;
       const oldIndustries = entry.startsWith('industries-') && entry < `industries-${weekAgo}`;
       const oldNifty500 = entry.startsWith('nifty500-') && entry < `nifty500-${weekAgo}`;
-      if (oldHistory || oldUniverse || oldIndustries || oldNifty500) rmSync(join(this.cacheDir, entry), { recursive: true, force: true });
+      const oldNse = entry.startsWith('nse-') && entry < `nse-${weekAgo}`;
+      if (oldHistory || oldUniverse || oldIndustries || oldNifty500 || oldNse) rmSync(join(this.cacheDir, entry), { recursive: true, force: true });
     }
   }
 }

@@ -10,7 +10,7 @@ its signal line; a **red histogram** means it is below.
 
 ## 1. Universe
 
-Two stock lists, with exactly the same rules:
+Three stock lists, with exactly the same rules:
 
 - **F&O**: every single-stock underlying in NSE's current F&O lot-size file (about 220
   stocks). If NSE can't be reached, the last saved list is used, then the list bundled
@@ -19,11 +19,39 @@ Two stock lists, with exactly the same rules:
   joined to Upstox instrument keys by ISIN (then by symbol). Fallbacks: the last saved
   list, then [data/nifty500.tsv](../data/nifty500.tsv).
 
-About 217 stocks are in both, so about 500 are scanned. A stock in both lists is fetched
-and analysed once and shows in both views. Stocks outside F&O have no lot size, so their
-plan has no "risk per lot"; everything else (exclusions, bands, plan, score, tiers,
-alerts) is identical. The same ₹25 Cr liquidity rule applies, so on a typical day about a
-quarter of the Nifty 500 (its smaller names) shows as Excluded: Illiquid.
+- **NSE**: every NSE-listed equity in the regular `EQ` series, from NSE's list of listed
+  companies (`EQUITY_L.csv`), joined to Upstox instrument keys by ISIN (then by symbol).
+  About 2,450 stocks. Fallbacks: the last saved list, then
+  [data/nse-equities.tsv](../data/nse-equities.tsv). The `BE` and `BZ` series are left
+  out: they trade for trade (no intraday squaring off), and none would pass the
+  liquidity rule anyway. ETFs, SME stocks, bonds, REITs and InvITs are not in the list.
+  `nse_universe: false` in config.json turns this universe off.
+
+About 217 stocks are in both F&O and the Nifty 500, so about 500 are on the main scan. A
+stock in several lists is fetched and analysed once and shows in each of their views.
+Stocks outside F&O have no lot size, so their plan has no "risk per lot"; everything
+else (exclusions, bands, plan, score, tiers, alerts) is identical. The same ₹25 Cr
+liquidity rule applies, so on a typical day about a quarter of the Nifty 500 (its
+smaller names) and most of the rest of NSE shows as Excluded.
+
+### Scan cycles
+
+- **Main scan** (F&O and Nifty 500): a full scan every `full_scan_seconds` (180) after
+  the previous one, the fast list every `hot_scan_seconds` (45).
+- **NSE cycle** (the ~1,950 NSE stocks in neither list): a scan every
+  `nse_scan_seconds` (180) after the previous one. Its requests have low priority: they
+  share the same 6-per-second limit but only take a slot when no main-scan request is
+  waiting or running, so the main scan runs exactly as fast as without it.
+- **Daily screen**: an NSE-cycle stock's daily bars arrive first. When they already
+  settle an exclusion, the stock is done for the day (no hourly history, no rescans):
+  too little clean history even with today's bar; illiquid (the median turnover uses
+  completed days only, so today cannot change it); or a close so far below ₹50 that a
+  full day's 20% price band can't lift it to ₹50 (stocks outside F&O always have a band).
+  Such a stock is excluded by the full analysis too, with the same leading reasons; a
+  test sweeps prices, volumes and history lengths to prove it. The screen is never used
+  for F&O or Nifty 500 stocks.
+- **Fast list quotas**: signals, then up to `hot_list_size` (40) F&O, `hot_list_size_n500`
+  (20) Nifty 500 and `hot_list_size_nse` (10) NSE-cycle stocks closest to a signal.
 
 ## 2. Exclusions
 
@@ -133,8 +161,10 @@ the end of its text.
 ### Taxonomy
 
 Each stock's NSE industry comes from niftyindices.com's Nifty Total Market list
-(refreshed daily; `data/sectors.tsv` is the bundled fallback for F&O stocks, and
-`data/nifty500.tsv` carries the industry of every Nifty 500 member). The sector is, in order:
+(refreshed daily; `data/sectors.tsv` is the bundled copy of that list, and
+`data/nifty500.tsv` carries the industry of every Nifty 500 member). That list is the
+broadest NSE publishes by industry (about 750 stocks); an NSE stock outside it, and outside
+the curated lists, is `Unclassified`. The sector is, in order:
 a curated override for the stock (`SECTOR_OVERRIDES` in `src/sector-map.js`), else the
 mapped NSE industry, else the industry name itself, else `Unclassified`. The curated
 groups split NSE's broad Financial Services and Capital Goods industries (Private Banks,
@@ -175,9 +205,14 @@ score = round((long + short) / 2)      // 0..100, 50 is neutral
 | Lagging | long < 50 and short < 50 | Weak trend and weak now |
 
 Each universe has its own board: F&O sectors are computed over F&O members only, Nifty
-500 sectors over Nifty 500 members only, with the same taxonomy and formulas. A stock in
-both counts in both. A notification uses the F&O board's label for an F&O stock and the
-Nifty 500 board's label otherwise.
+500 sectors over Nifty 500 members only, NSE sectors over NSE members, with the same
+taxonomy and formulas. A stock in several lists counts in each. A notification uses the
+board of the stock's smallest list: F&O, else Nifty 500, else NSE.
+
+On the NSE board, stocks the daily screen settled (penny, illiquid, too new) have no
+timeframe data and so do not count; the other excluded stocks do, as everywhere. This
+keeps over a thousand untradeable micro-caps from swamping the sector readings.
+`Unclassified` is shown as its own group, listed last, never ranked or labelled.
 
 A sector with fewer than 3 members gets no label ("Too few stocks") and ranks after the
 labelled ones. Ranking is by score, then RS 20D, then name. Each sector is shown next to

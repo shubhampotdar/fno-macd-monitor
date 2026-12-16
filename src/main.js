@@ -1,5 +1,5 @@
 /**
- * MACD Monitor (F&O and Nifty 500): entry point.
+ * MACD Monitor (F&O, Nifty 500 and all NSE stocks): entry point.
  *
  *   bun src/main.js               run and open the dashboard
  *   bun src/main.js --background  run without opening the browser (login items, services)
@@ -16,6 +16,7 @@ import dashboardHtml from '../public/index.html' with { type: 'text' };
 import seedUniverseTsv from '../data/fno-universe.tsv' with { type: 'text' };
 import seedSectorsTsv from '../data/sectors.tsv' with { type: 'text' };
 import seedNifty500Tsv from '../data/nifty500.tsv' with { type: 'text' };
+import seedNseTsv from '../data/nse-equities.tsv' with { type: 'text' };
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
 import { MarketData } from './market-data.js';
@@ -25,7 +26,7 @@ import {
 } from './platform.js';
 import { startServer } from './server.js';
 
-export const VERSION = '5.0.0';
+export const VERSION = '6.0.0';
 
 const args = process.argv.filter((a) => a.startsWith('--'));
 const background = args.includes('--background');
@@ -76,6 +77,7 @@ const data = new MarketData({
   seedUniverseTsv,
   seedSectorsTsv,
   seedNifty500Tsv,
+  seedNseTsv,
   log,
 });
 const monitor = new Monitor({
@@ -99,7 +101,7 @@ try {
     host,
     port,
     html: dashboardHtml,
-    snapshot: () => monitor.snapshotJson,
+    snapshot: (universe, part) => monitor.snapshot(universe, part),
     password,
     desktop: !desktopControls ? {} : {
       quit() {

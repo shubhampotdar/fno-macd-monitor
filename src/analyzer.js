@@ -25,6 +25,13 @@ const CORPORATE_ACTION_JUMP = 0.6;
 const MIN_DAILY_BARS = 120;
 const MIN_HOURLY_BARS = 150;
 
+/** Step 2 thresholds: a share price under this is a penny stock... */
+const PENNY_PRICE = 50;
+/** ...and a median daily turnover under this many crore rupees is illiquid. */
+const MIN_TURNOVER_CR = 25;
+/** The widest daily price band on NSE for stocks outside F&O (F&O stocks have none). */
+const MAX_DAY_MOVE_OUTSIDE_FNO = 0.2;
+
 export class Analyzer {
   /**
    * @param {object[]} niftyDaily  completed Nifty 50 daily bars
@@ -99,9 +106,7 @@ export class Analyzer {
   }
 
   dailyStats(completed, daily, today) {
-    // Volume averages skip special short sessions (e.g. Diwali Muhurat trading).
-    const medianVolume = median(lastN(completed, 60).map((b) => b.v));
-    const normalDays = completed.filter((b) => b.v >= 0.25 * medianVolume);
+    const normalDays = normalVolumeDays(completed);
     const avgVolume20 = sum(lastN(normalDays, 20), (b) => b.v) / 20;
     const fraction = sessionFraction(this.now());
 
@@ -119,7 +124,7 @@ export class Analyzer {
     return {
       normalDays,
       sessionFraction: fraction,
-      turnoverCr: median(lastN(normalDays, 20).map((b) => (b.c * b.v) / 1e7)),
+      turnoverCr: medianTurnoverCr(normalDays),
       public: {
         vol_ratio: today ? today.v / (avgVolume20 * fraction) : normalDays[normalDays.length - 1].v / avgVolume20,
         vol5: sum(lastN(normalDays, 5), (b) => b.v) / 5 / avgVolume20,
@@ -156,8 +161,8 @@ export class Analyzer {
     const reasons = [];
     const last = daily[daily.length - 1];
 
-    if (last.c < 50) reasons.push(`Penny stock (₹${fixed1(last.c)})`);
-    if (stats.turnoverCr < 25) reasons.push(`Illiquid (median turnover ₹${Math.round(stats.turnoverCr)} Cr)`);
+    if (last.c < PENNY_PRICE) reasons.push(pennyReason(last.c));
+    if (stats.turnoverCr < MIN_TURNOVER_CR) reasons.push(illiquidReason(stats.turnoverCr));
 
     const recent = lastN(daily, 11);
     const moves = [];
@@ -280,6 +285,61 @@ export class Analyzer {
 }
 
 /** Drops history before a demerger-sized jump so MACD isn't distorted by it. */
+const pennyReason = (price) => `Penny stock (₹${fixed1(price)})`;
+const illiquidReason = (turnoverCr) => `Illiquid (median turnover ₹${Math.round(turnoverCr)} Cr)`;
+
+/** Completed days with normal volume: special short sessions (e.g. Diwali Muhurat trading) are skipped. */
+function normalVolumeDays(completed) {
+  const medianVolume = median(lastN(completed, 60).map((b) => b.v));
+  return completed.filter((b) => b.v >= 0.25 * medianVolume);
+}
+
+/** Median daily turnover over the last 20 normal days, in crore rupees. */
+const medianTurnoverCr = (normalDays) => median(lastN(normalDays, 20).map((b) => (b.c * b.v) / 1e7));
+
+/**
+ * The exclusions that completed daily bars settle on their own, so the NSE-only scan can
+ * skip a stock's hourly history and its intraday rescans for the day:
+ *  - too little clean daily history, even with today's bar added;
+ *  - illiquid: the median turnover uses completed days only, so today can't change it;
+ *  - a penny price so low that a full day's price band (20% for stocks outside F&O)
+ *    can't lift it to ₹50.
+ * Once one of those settles it, the reasons are the ones `Analyzer#analyze` gives on the
+ * completed bars, worded alike and in the same order (so a ₹45 illiquid stock reads
+ * "Penny stock, Illiquid"). An empty list means only the full analysis can tell.
+ * Never use it for F&O stocks: they have no price band.
+ * @param {object[]} daily completed daily bars
+ * @returns {string[]}
+ */
+export function screenDaily(daily) {
+  const { daily: clean, note } = trimCorporateAction({ d: daily, h: [] });
+  if (clean.length + 1 < MIN_DAILY_BARS) return [note];
+  const close = clean.at(-1).c;
+  const turnoverCr = medianTurnoverCr(normalVolumeDays(clean));
+  const illiquid = turnoverCr < MIN_TURNOVER_CR;
+  if (!illiquid && close * (1 + MAX_DAY_MOVE_OUTSIDE_FNO) >= PENNY_PRICE) return [];
+  const reasons = [];
+  if (close < PENNY_PRICE) reasons.push(pennyReason(close));
+  if (illiquid) reasons.push(illiquidReason(turnoverCr));
+  return reasons;
+}
+
+/**
+ * The analysis result of a stock `screenDaily` excluded: price and returns from its last
+ * daily bars, no timeframes, no sides.
+ * @param {{sym:string, name:string, lot:number|null, sector?:string}} stock
+ * @param {object[]} daily completed daily bars (the last six are enough)
+ * @param {string[]} excl reasons from screenDaily
+ */
+export function screenedResult(stock, daily, excl) {
+  const n = daily.length;
+  const change = (back) => (n > back ? (daily[n - 1].c / daily[n - 1 - back].c - 1) * 100 : null);
+  return {
+    sym: stock.sym, name: stock.name, lot: stock.lot, sector: stock.sector ?? null, excl, screened: true,
+    ltp: n ? daily[n - 1].c : null, chg: change(1), ret5: change(5), live: false, status: 'excluded',
+  };
+}
+
 function trimCorporateAction(history) {
   let breakDate = null;
   for (let i = 1; i < history.d.length; i++) {

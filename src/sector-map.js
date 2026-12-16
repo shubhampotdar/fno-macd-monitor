@@ -26,8 +26,8 @@ export const INDUSTRY_SECTOR = {
 
 /**
  * Curated membership for sectors that differ from NSE's industry. The first symbols of
- * each list are F&O stocks; the rest (from `// Nifty 500`) are Nifty 500 members that
- * are not in F&O.
+ * each list are F&O stocks; then (from `// Nifty 500`) Nifty 500 members that are not in
+ * F&O; then (from `// NSE`) liquid NSE stocks outside both that NSE gives no industry.
  */
 const CURATED = {
   'IT Services': ['TCS', 'INFY', 'HCLTECH', 'WIPRO', 'TECHM', 'LTM', 'MPHASIS', 'COFORGE', 'PERSISTENT', 'SAGILITY',
@@ -48,7 +48,9 @@ const CURATED = {
   'Telecom': ['BHARTIARTL', 'IDEA', 'INDUSTOWER'],
   'Auto': ['ASHOKLEY',
     // Nifty 500
-    'ESCORTS', 'TMCV'],
+    'ESCORTS', 'TMCV',
+    // NSE
+    'ROLEXRINGS'],
   'Chemicals': [
     // Nifty 500
     'GODREJIND'],
@@ -70,7 +72,12 @@ const CURATED = {
     'MUTHOOTFIN', 'PNBHOUSING', 'SBICARD', 'SHRIRAMFIN', 'IREDA', 'IRFC', 'PFC', 'RECLTD',
     // Nifty 500
     'AADHARHFC', 'AAVAS', 'APTUS', 'BAJAJHFL', 'CANFINHOME', 'CGCL', 'CHOLAHLDNG', 'CREDITACC', 'FIVESTAR', 'HDBFS',
-    'HOMEFIRST', 'HUDCO', 'IFCI', 'IIFL', 'M&MFIN', 'PIRAMALFIN', 'POONAWALLA', 'SAMMAANCAP', 'SUNDARMFIN', 'TATACAP'],
+    'HOMEFIRST', 'HUDCO', 'IFCI', 'IIFL', 'M&MFIN', 'PIRAMALFIN', 'POONAWALLA', 'SAMMAANCAP', 'SUNDARMFIN', 'TATACAP',
+    // NSE
+    'TFCILTD'],
+  'Healthcare': [
+    // NSE
+    'ALIVUS'],
   'Oil & Gas': [
     // Nifty 500
     'CMPDI'],
@@ -81,6 +88,9 @@ const CURATED = {
   'PSU Banks': ['BANKBARODA', 'BANKINDIA', 'CANBK', 'INDIANB', 'MAHABANK', 'PNB', 'SBIN', 'UNIONBANK',
     // Nifty 500
     'CENTRALBK', 'IDBI', 'IOB', 'UCOBANK'],
+  'Realty': [
+    // NSE
+    'AGIIL'],
   'Renewables Equipment': ['INOXWIND', 'PREMIERENE', 'SUZLON', 'WAAREEENER',
     // Nifty 500
     'EMMVEE'],

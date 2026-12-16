@@ -8,7 +8,7 @@
  */
 import { aggregateBars, median } from './indicators.js';
 import { SECTOR_INDEX, TECH_GROUP, TECH_SECTORS, UNCLASSIFIED, indexName } from './sector-map.js';
-import { UNIVERSE_IDS, inUniverse } from './universe.js';
+import { inUniverse, presentUniverses } from './universe.js';
 import { round } from './util.js';
 
 const TIMEFRAMES = ['1H', '4H', '2D', 'W'];
@@ -126,9 +126,10 @@ export function niftyReturns(niftyDaily, niftyToday) {
   return { ret1: round2(pctChange(bars, 1)), ret5: round2(pctChange(bars, 5)), ret20: round2(pctChange(bars, 20)) };
 }
 
-/** Labelled sectors first, then by score, 20-day RS and name. */
+/** Labelled sectors first, then by score, 20-day RS and name; Unclassified always last. */
 function compareSectors(a, b) {
-  return (a.label == null) - (b.label == null) || b.score - a.score || b.rs20 - a.rs20 || a.name.localeCompare(b.name);
+  return (a.name === UNCLASSIFIED) - (b.name === UNCLASSIFIED) || (a.label == null) - (b.label == null)
+    || b.score - a.score || b.rs20 - a.rs20 || a.name.localeCompare(b.name);
 }
 
 /**
@@ -152,7 +153,11 @@ export function buildSectorBoard(results, indexReadings, nifty) {
     tech: TECH_SECTORS.includes(name),
     index: readingFor(name),
   }));
-  list.sort(compareSectors).forEach((s, i) => { s.rank = i + 1; });
+  // Unclassified is a leftover, not a sector: it is listed, but never ranked or labelled.
+  list.sort(compareSectors).forEach((s, i) => {
+    if (s.name === UNCLASSIFIED) Object.assign(s, { rank: null, label: null });
+    else s.rank = i + 1;
+  });
 
   const techMembers = results.filter((r) => TECH_SECTORS.includes(r.sector));
   const tech = summarizeGroup(TECH_GROUP, techMembers, { tech: true, index: readingFor(TECH_GROUP) });
@@ -161,14 +166,15 @@ export function buildSectorBoard(results, indexReadings, nifty) {
 
 /**
  * One sector board per universe, each computed over that universe's members only
- * (a stock in both universes counts in both boards).
+ * (a stock in several universes counts in each of their boards).
  * @param {object[]} results  latest analysis result per stock, with `universes`
  * @param {Map<string, object>} indexReadings  index key -> readIndex() output
  * @param {object} nifty  niftyReturns() output
+ * @param {string[]} [ids]  the universes to build (default: every universe the results belong to)
  * @returns {Record<string, { nifty: object, list: object[], tech: object }>} universe id -> board
  */
-export function buildUniverseBoards(results, indexReadings, nifty) {
-  return Object.fromEntries(UNIVERSE_IDS.map((id) => [
+export function buildUniverseBoards(results, indexReadings, nifty, ids = presentUniverses(results)) {
+  return Object.fromEntries(ids.map((id) => [
     id, buildSectorBoard(results.filter((r) => inUniverse(r, id)), indexReadings, nifty),
   ]));
 }

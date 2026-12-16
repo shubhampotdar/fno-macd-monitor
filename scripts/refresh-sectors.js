@@ -1,10 +1,11 @@
 /**
  * Regenerates data/sectors.tsv (the bundled industry list) from niftyindices.com's
- * Nifty Total Market constituents, for every stock in data/fno-universe.tsv.
+ * Nifty Total Market constituents: every constituent (about 750 stocks, the broadest list
+ * NSE classifies by industry), plus each stock in data/fno-universe.tsv under its F&O symbol.
  *
  *   bun scripts/refresh-sectors.js
  *
- * Prints how many stocks were matched and the resulting sector sizes. Exits 1 and
+ * Prints how many F&O stocks were matched and their sector sizes. Exits 1 and
  * leaves the old file alone if the download fails.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -29,19 +30,20 @@ if (rows.length < 300) {
 }
 
 const lookup = industryLookup(rows);
-const lines = [];
+const bySym = new Map(rows.map((row) => [row.sym, `${row.sym}\t${row.isin}\t${row.industry}`]));
 const missing = [];
 const sizes = new Map();
-for (const stock of [...universe].sort((a, b) => a.sym.localeCompare(b.sym))) {
+for (const stock of universe) {
   const industry = lookup(stock);
   if (!industry) missing.push(stock.sym);
-  else lines.push(`${stock.sym}\t${isinOf(stock.key)}\t${industry}`);
+  else bySym.set(stock.sym, `${stock.sym}\t${isinOf(stock.key)}\t${industry}`); // a renamed F&O symbol, found by ISIN
   const sector = resolveSector(stock.sym, industry);
   sizes.set(sector, (sizes.get(sector) || 0) + 1);
 }
+const lines = [...bySym.keys()].sort((a, b) => a.localeCompare(b)).map((sym) => bySym.get(sym));
 writeFileSync(join(root, 'data/sectors.tsv'), `${lines.join('\n')}\n`);
 
-console.log(`Wrote ${lines.length} rows to data/sectors.tsv (${universe.length} F&O stocks, ${rows.length} rows downloaded).`);
+console.log(`Wrote ${lines.length} rows to data/sectors.tsv (${rows.length} rows downloaded, ${universe.length} F&O stocks).`);
 console.log(`Without an industry: ${missing.length ? missing.join(', ') : 'none'}`);
 console.log(`${sizes.size} sectors:`);
 for (const name of sortSectorNames([...sizes.keys()])) console.log(`  ${String(sizes.get(name)).padStart(3)}  ${name}`);

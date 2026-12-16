@@ -1,5 +1,48 @@
 # Changelog
 
+## 6.0.0 — 2026-12-15
+
+- **NSE.** A third stock universe: every NSE equity in the regular EQ series (about
+  2,450 stocks), next to F&O and the Nifty 500 behind an **F&O | Nifty 500 | NSE**
+  switch. It has the complete dashboard (both sides, the six band tabs, tiles, sector
+  pulse and cards, the Tech view, the stock table) and the same rules, exclusions, plan,
+  score and alerts. The list comes from NSE's `EQUITY_L.csv` once a day, joined to Upstox
+  keys by ISIN, with `data/nse-equities.tsv` as the bundled fallback
+  (`scripts/refresh-nse.js` regenerates it). The BE and BZ series are left out: they
+  trade for trade and would all fail the liquidity rule.
+- **F&O and Nifty 500 scanning is unchanged.** Their ~500 stocks keep the 5.0 cycle
+  (full scan every 3 minutes after the last, fast list every 45 s). The ~1,950 NSE
+  stocks in neither list run on their own cycle (`nse_scan_seconds`, 180) whose
+  requests have low priority: they share the same 6-per-second limit but only take the
+  slots the main scan leaves idle, so the main scan is never delayed. Up to
+  `hot_list_size_nse` (10) of them join the fast list.
+- **Cheap exclusions.** An NSE-cycle stock's daily bars arrive first. If they already
+  settle an exclusion (too little history, illiquid on completed days, or a close so
+  far under ₹50 that a full 20% price band can't lift it over), the stock is done for
+  the day: no hourly history, no rescans, a few hundred bytes of cache. A test sweeps
+  prices, volumes and history lengths to prove a screened stock is always excluded by
+  the full analysis too, with the same leading reasons. The screen never applies to
+  F&O or Nifty 500 stocks.
+- **Sectors for NSE.** NSE classifies about 750 stocks by industry (the Nifty Total
+  Market list, now bundled whole in `data/sectors.tsv`). The NSE board scores sectors
+  over NSE members that get the full analysis; the stocks NSE doesn't classify form an
+  **Unclassified** group, listed last and never ranked.
+- **Alerts** follow the same rules in every universe; a stock in several lists alerts
+  once. A stock in neither F&O nor the Nifty 500 is tagged `[NSE]`. Alert keys are
+  unchanged, so a 5.0 alert log loads without re-alerting.
+- **Lean dashboard data.** The page asks only for the universe it shows
+  (`/api/state?u=nse`), and stocks that are excluded or not aligned on either side
+  travel as compact rows without trade plans and sparklines. The stock table shows 200
+  rows at a time with **Show more**; search and filters cover every row.
+- **Links:** 5.0 links are unchanged (`#bull`, `#n500/tech`…); NSE links add `nse/`,
+  e.g. `#nse/bear-pct3`, `#nse/sectors/IT%20Services`.
+- **`nse_universe`** in config.json (default `true`) turns the NSE universe off on a
+  slow PC; the app then loads, scans and shows exactly what 5.0 did. A 5.0 config.json
+  gains the new settings with their defaults on first start, keeping every other value.
+- Same app identity as 5.0 (data folder, port 8765, start-at-login entry), so it
+  upgrades in place. The first start of the day still shows F&O and Nifty 500 after
+  about five minutes; the other NSE stocks follow in the background.
+
 ## 5.0.0 — 2026-12-15
 
 - **Nifty 500.** A second stock universe next to F&O, chosen with an **F&O | Nifty 500**

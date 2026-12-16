@@ -1,25 +1,29 @@
 # F&O MACD Monitor
 
 A live scanner for India's NSE stocks. Every few minutes during market hours it checks
-two stock lists, the ~220 **F&O** stocks and the **Nifty 500**, for a **fresh 1-hour MACD
-crossover that agrees with the 4-hour, 2-day and weekly MACD**, filters out stocks that
-aren't safe to trade, builds a trade plan for each hit, and alerts you on your desktop
-the moment one appears. Each list has its own tab with the full dashboard; the rules are
-the same for both.
+three stock lists, the ~220 **F&O** stocks, the **Nifty 500** and **every NSE equity**
+(about 2,450), for a **fresh 1-hour MACD crossover that agrees with the 4-hour, 2-day and
+weekly MACD**, filters out stocks that aren't safe to trade, builds a trade plan for each
+hit, and alerts you on your desktop the moment one appears. Each list has its own tab
+with the full dashboard; the rules are the same for all three.
 
 It tracks both directions: **▲ Bullish** (buy) and **▼ Bearish** (sell / short) setups,
 and shows which **sectors** are strongest right now, with a closer look at technology.
 
-![The Signals view: F&O / Nifty 500 switch, sector pulse, band tabs, signal cards with each stock's sector](docs/images/dashboard-bull.png)
+![The NSE view, bullish side: F&O / Nifty 500 / NSE switch, sector pulse, band tabs, signal cards with each stock's sector and F&O / N500 chips](docs/images/dashboard-bull.png)
 
 ## What it does
 
-- **Scans every F&O stock and every Nifty 500 stock** (about 500 in all; a stock in
-  both lists is scanned once) with 1-hour candles that include the bar still forming,
-  so a crossover shows up within a few minutes of happening.
-- **Two universes, one switch**: **F&O | Nifty 500** at the top of the dashboard. Each
-  has its own Signals, Sectors and Tech views; in the Nifty 500 view an `F&O` chip marks
-  the stocks that also trade in F&O.
+- **Scans every F&O and Nifty 500 stock** (about 500; a stock in both lists is scanned
+  once) with 1-hour candles that include the bar still forming, so a crossover shows up
+  within a few minutes of happening.
+- **And the rest of NSE**: the ~1,950 NSE equities outside both lists run on their own
+  slower cycle that only uses spare request capacity, so F&O and Nifty 500 scanning is
+  exactly as fast as before. Stocks their daily data already excludes (penny, illiquid)
+  are settled once a day without downloading hourly history.
+- **Three universes, one switch**: **F&O | Nifty 500 | NSE** at the top of the
+  dashboard. Each has its own Signals, Sectors and Tech views; chips mark stocks that
+  are also in a smaller list (`F&O`, `N500`).
 - **Checks four timeframes at once**: 1H, 4H, 2-day and weekly MACD (12, 26, 9).
 - **Excludes risky stocks first**: penny stocks, illiquid stocks, circuit-type moves,
   news-driven spikes (measured against Nifty, so market-wide rallies don't count),
@@ -27,8 +31,9 @@ and shows which **sectors** are strongest right now, with a closer look at techn
 - **Writes a trade plan**: entry trigger, structure-based stop loss, targets at
   2× and 3× the risk, setup type, and a score out of 100 with a sizing tier.
 - **Alerts only on tradeable setups**: High conviction or Medium risk with a workable
-  stop, and only after the setup holds on two scans in a row. A stock in both lists
-  alerts once; a stock outside F&O is tagged `[Nifty 500]`.
+  stop, and only after the setup holds on two scans in a row. A stock in several lists
+  alerts once; a stock outside F&O is tagged `[Nifty 500]`, or `[NSE]` when it is in
+  neither list.
 - **Groups results by MACD band**: where the 1H MACD sat at the crossover, either in
   rupees (0 to −1, −10 to +10) or as a percentage of the share price (±0.3%, ±0.5%,
   ±3%, ±5%). Each band has its own tab and its own alerts.
@@ -41,11 +46,11 @@ and shows which **sectors** are strongest right now, with a closer look at techn
 
 The full rule set is in [docs/strategy.md](docs/strategy.md).
 
-| Nifty 500 sectors, strongest first | Technology and its six sub-sectors |
+| NSE sectors, strongest first (Unclassified last, unranked) | F&O technology and its six sub-sectors |
 | --- | --- |
 | ![Sectors view](docs/images/dashboard-sectors.png) | ![Tech view](docs/images/dashboard-tech.png) |
 
-![Nifty 500 view, bearish side: weakest sectors first, F&O chips on stocks that also trade in F&O, a Nifty 500 tag on alerts outside F&O](docs/images/dashboard-bear.png)
+![Nifty 500 view, bearish side: weakest sectors first, F&O chips on stocks that also trade in F&O, tags on alerts outside F&O](docs/images/dashboard-bear.png)
 
 ## Sectors and the tech focus
 
@@ -61,8 +66,11 @@ sectors everywhere, and the Tech view adds their combined reading, the tech setu
 both sides, and a 20-day leaderboard against the Nifty.
 
 Each universe has its own sector board: the F&O view scores sectors over F&O stocks
-only, the Nifty 500 view over Nifty 500 stocks only (same sectors, same formulas), so
-the Nifty 500 board reflects the broader market including mid-caps.
+only, the Nifty 500 view over Nifty 500 stocks only, the NSE view over every NSE stock
+that gets the full analysis (same sectors, same formulas). NSE classifies about 750
+stocks by industry (the Nifty Total Market list); the remaining NSE stocks, mostly
+small and illiquid, show as **Unclassified**, a group of its own that is listed last
+and never ranked.
 
 A sector's score (0–100, 50 is neutral) blends a trend half (2-day and weekly MACD
 breadth, share of stocks above the 50-day EMA, 20-day return vs Nifty) and a right-now
@@ -73,27 +81,35 @@ is **Leading**, weak on both **Lagging**; **Improving** and **Weakening** are th
 alerts are exactly the same as without them. A notification just ends with the
 stock's sector, e.g. `· IT Services (Leading)`, and signal cards say whether a trade is
 with or against its sector. When NSE adds new F&O stocks or rebalances the Nifty 500, run
-`bun scripts/refresh-sectors.js` and `bun scripts/refresh-nifty500.js` to refresh the
-bundled lists (the app downloads fresh ones every day anyway).
+`bun scripts/refresh-sectors.js`, `bun scripts/refresh-nifty500.js` and
+`bun scripts/refresh-nse.js` to refresh the bundled lists (the app downloads fresh ones
+every day anyway).
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  NSE[NSE F&O list] --> Data
+  NSE[NSE F&O and equity lists] --> Data
   NI[niftyindices.com<br/>Nifty 500 and industry lists] --> Data
-  Upstox[Upstox candle API] --> Data[MarketData<br/>rate limit, retries, daily cache]
+  Upstox[Upstox candle API] --> Data[MarketData<br/>two-priority rate limit,<br/>retries, daily cache]
   Data --> Monitor[Monitor<br/>F&O + Nifty 500, each stock once<br/>full scan every 3 min<br/>hot list every 45 s]
+  Data --> NseCycle[NSE cycle, low priority<br/>other NSE stocks<br/>daily screen, then every 3 min]
   Monitor --> Analyzer[Analyzer<br/>exclusions, 4-timeframe MACD,<br/>bands, trade plan, score]
+  NseCycle --> Analyzer
   Analyzer --> Alerts[AlertBook<br/>two-scan rule, grouping,<br/>no repeats]
   Alerts --> Notify[Desktop / phone<br/>notifications]
   Monitor --> Sectors[Sectors<br/>one board per universe]
-  Sectors --> Server[HTTP server] --> Dashboard[Dashboard<br/>F&O / Nifty 500<br/>Signals / Sectors / Tech]
+  Sectors --> Server[HTTP server] --> Dashboard[Dashboard<br/>F&O / Nifty 500 / NSE<br/>Signals / Sectors / Tech]
 ```
 
 - **History** (3 years daily, 6 months hourly) is downloaded once per trading day and
   cached, so restarts take seconds. The first start of the day takes about five minutes
-  for ~500 stocks at the polite request rate.
+  for the ~500 F&O and Nifty 500 stocks at the polite request rate; the other NSE stocks
+  follow in the background (about 11 minutes on a first start), and a stock their daily bars already exclude
+  never downloads hourly bars.
+- **Priorities**: every request shares one rate limit (6 per second). F&O and Nifty 500
+  requests always go first; the NSE cycle only gets the slots they leave idle, between
+  their scans.
 - **Live bars** come from Upstox's public intraday endpoint, which includes the hourly
   candle still forming. No broker login or API key is needed.
 - **The analyzer is pure**: price history in, statuses and plans out, no network and
@@ -116,7 +132,7 @@ alert. Data and the log live in `%LOCALAPPDATA%\MACD Monitor`.
 ### macOS
 
 ```bash
-unzip MACD-Monitor-5.0.0-macos-arm64.zip -d macd-monitor && cd macd-monitor
+unzip MACD-Monitor-6.0.0-macos-arm64.zip -d macd-monitor && cd macd-monitor
 ```
 
 ```bash
@@ -130,7 +146,7 @@ Macs. Remove it with `./uninstall-macos.sh`.
 ### Linux
 
 ```bash
-tar -xzf MACD-Monitor-5.0.0-linux-x64.tar.gz && ./macd-monitor
+tar -xzf MACD-Monitor-6.0.0-linux-x64.tar.gz && ./macd-monitor
 ```
 
 Notifications use `notify-send`.
@@ -170,10 +186,13 @@ On first run the app writes `config.json` to its data folder with the defaults f
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `host`, `port` | `127.0.0.1`, `8765` | Dashboard address. Use `0.0.0.0` to open it from other devices on your network. |
-| `full_scan_seconds` | `180` | Pause between full scans of every stock (a full scan of ~500 stocks itself takes about 1.5 minutes). |
+| `full_scan_seconds` | `180` | Pause between full scans of every F&O and Nifty 500 stock (a full scan of ~500 stocks itself takes about 1.5 minutes). |
 | `hot_scan_seconds` | `45` | How often signals and near-signals are rescanned. |
 | `hot_list_size` | `40` | F&O stocks closest to a signal that get the fast rescans. |
 | `hot_list_size_n500` | `20` | Nifty 500 stocks outside F&O that also get them, on top of the F&O ones. |
+| `hot_list_size_nse` | `10` | NSE stocks outside both lists that also get them. |
+| `nse_universe` | `true` | The NSE tab: every NSE equity. Set to `false` on a slow PC; the app then works exactly like 5.0 (F&O and Nifty 500 only). |
+| `nse_scan_seconds` | `180` | Pause between scans of the NSE stocks outside F&O and the Nifty 500. |
 | `cross_window_bars` | `7` | How many hourly bars a 1H crossover stays "fresh" (about one session). |
 | `max_stop_atr` | `3` | A structural stop wider than this many daily ATRs is not tradeable. |
 | `pco_bands`, `nco_bands` | see source | The bullish and bearish MACD bands. |
@@ -189,21 +208,22 @@ Environment variables: `MACD_DATA_DIR` (data folder), `HOST`, `PORT`, and
 src/
   main.js          entry point: config, single instance, wiring
   monitor.js       daily history load, scan loop, hot list, dashboard snapshot
-  universe.js      the F&O and Nifty 500 lists: merging, membership, counts
+  universe.js      the F&O, Nifty 500 and NSE lists: merging, membership, counts
   analyzer.js      the strategy: exclusions, MACD confluence, bands, plan, score
   sectors.js       sector strength: breadth, returns vs Nifty, score and label
   sector-map.js    the 27 sectors: NSE industry mapping, curated overrides, sector indices
   alerts.js        alert rules: two-scan confirmation, grouping, no repeats
   indicators.js    EMA, MACD, ATR and per-timeframe MACD state
-  market-data.js   F&O, Nifty 500 and industry lists and Upstox candles, with rate limiting and cache
+  market-data.js   F&O, Nifty 500, NSE and industry lists and Upstox candles, with rate limiting and cache
+  rate-limiter.js  one request rate shared by a high (F&O, Nifty 500) and a low (NSE cycle) priority
   market-time.js   NSE session clock in IST
   server.js        HTTP server for the dashboard and its API
   platform.js      notifications, keep-awake, start-at-login, data folder
   config.js        defaults and config.json loading
   logger.js        rotating log file
 public/index.html  the dashboard (single page, no build step)
-data/              bundled F&O, Nifty 500 and sector lists, used if NSE or niftyindices.com can't be reached
-scripts/           release build, macOS install, refresh-sectors.js and refresh-nifty500.js (regenerate data/)
+data/              bundled F&O, Nifty 500, NSE equity and sector lists, used if NSE or niftyindices.com can't be reached
+scripts/           release build, macOS install, refresh-sectors.js, refresh-nifty500.js and refresh-nse.js (regenerate data/)
 deploy/            Dockerfile and Fly.io config
 test/              unit tests with synthetic market data
 docs/              strategy, screening prompts, screenshots
@@ -234,7 +254,15 @@ docs/              strategy, screening prompts, screenshots
   stock mapped to a curated sector, one sector board per universe, the hot list's
   per-universe quotas, `[Nifty 500]` alert tags, one alert for a stock in both lists,
   v4 alert logs loading unchanged, and the dashboard's hash routing (`#bear-wide`,
-  `#n500/sectors/…`), tested straight from `public/index.html`.
+  `#n500/sectors/…`, `#nse/tech`), tested straight from `public/index.html`.
+- **NSE universe**: parsing NSE's equity list (EQ series only) and mapping it to Upstox
+  keys, the three-way merge without duplicates, the daily screen proven against the
+  full analysis over a sweep of prices, volumes and history lengths (a screened stock is
+  always excluded, with the same leading reasons, and no eligible stock is ever
+  screened out), a screened stock costing one request, the rate limiter never letting
+  NSE requests into a running F&O or Nifty 500 scan, the NSE fast-scan quota, compact
+  dashboard rows, `[NSE]` alert tags, 5.0 alert logs loading without re-alerting, and the
+  app with `nse_universe: false` loading and reporting exactly the 5.0 lists.
 
 ## Building releases
 

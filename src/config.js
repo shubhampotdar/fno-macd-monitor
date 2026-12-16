@@ -24,10 +24,16 @@ export const DEFAULTS = Object.freeze({
   port: 8765,
 
   // Scanning cadence and data-source politeness.
-  full_scan_seconds: 180, // every stock in both universes (about 500)
+  full_scan_seconds: 180, // every F&O and Nifty 500 stock (about 500)
   hot_scan_seconds: 45, // only signals and near-signals
   hot_list_size: 40, // F&O stocks closest to a signal, rescanned every hot_scan_seconds
   hot_list_size_n500: 20, // plus this many Nifty 500 stocks outside F&O
+  hot_list_size_nse: 10, // plus this many NSE stocks outside both lists
+
+  // All NSE equities as a third universe, scanned on their own slower cycle with spare
+  // request capacity only. Turn off on a slow PC: the app then works exactly like 5.0.
+  nse_universe: true,
+  nse_scan_seconds: 180, // pause between scans of the NSE stocks outside F&O and the Nifty 500
   max_requests_per_second: 6,
   concurrency: 4,
 
@@ -50,7 +56,9 @@ export const SIDES = Object.freeze({
 
 /**
  * Loads config.json from `dataDir`, creating it with the defaults on first run.
- * Unknown keys are kept; a broken file falls back to the defaults.
+ * Unknown keys are kept; a broken file falls back to the defaults. Settings added in a
+ * newer version are written into an older file with their defaults (the user's values
+ * stay), so every setting can be found and changed there.
  */
 export function loadConfig(dataDir, log = () => {}) {
   const file = join(dataDir, 'config.json');
@@ -58,8 +66,19 @@ export function loadConfig(dataDir, log = () => {}) {
   let user = {};
   try {
     user = JSON.parse(readFileSync(file, 'utf8'));
+    if (!user || typeof user !== 'object' || Array.isArray(user)) throw new Error('not a settings object');
   } catch (err) {
     log(`config.json could not be read (${err.message}); using defaults`);
+    return { ...DEFAULTS };
+  }
+  const added = Object.keys(DEFAULTS).filter((key) => !(key in user));
+  if (added.length) {
+    try {
+      writeFileSync(file, `${JSON.stringify({ ...DEFAULTS, ...user }, null, 2)}\n`);
+      log(`config.json: added new settings ${added.join(', ')}`);
+    } catch (err) {
+      log(`config.json could not be updated (${err.message})`);
+    }
   }
   return { ...DEFAULTS, ...user };
 }

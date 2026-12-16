@@ -7,16 +7,20 @@ FIRST TIME
 3. Windows may show a blue box saying "Windows protected your PC".
    Click "More info", then "Run anyway". This happens only once.
 4. The dashboard opens in your web browser. The first start of each day
-   takes about 5 minutes while it downloads price data.
+   takes about 5 minutes while it downloads price data for the F&O and
+   Nifty 500 stocks. The rest of the NSE stocks then load in the background
+   for about 15 more minutes; the F&O and Nifty 500 pages work meanwhile.
 5. Click "Turn on alerts" at the top of the dashboard.
 6. At the bottom of the dashboard, tick "Start automatically when Windows
    starts" so you never have to open it by hand.
 
 EVERY DAY
-- At the very top are two buttons: "F&O" (the F&O stocks, as before) and
-  "Nifty 500" (all Nifty 500 stocks). Both follow exactly the same rules,
-  and each has its own Signals, Sectors and Tech pages. In the Nifty 500
-  view a small "F&O" tag marks stocks that also trade in F&O.
+- At the very top are three buttons: "F&O" (the F&O stocks, as before),
+  "Nifty 500" (all Nifty 500 stocks) and "NSE" (every NSE stock). All follow
+  exactly the same rules, and each has its own Signals, Sectors and Tech
+  pages. Small "F&O" and "N500" tags mark stocks that are also in those lists.
+  Most small NSE stocks show as Excluded (too cheap or too thinly traded);
+  that is expected.
 - On the Signals page are two big tabs: "Bullish" (buy setups) and "Bearish"
   (sell/short setups). Each has six range tabs for where the 1 Hour MACD
   sat at the crossover: 0 to -1 (bullish) / 0 to +1 (bearish), -10 to +10,
@@ -28,7 +32,8 @@ EVERY DAY
   The app stops the computer from going to sleep during those hours.
 - When a stock meets all the conditions, a pop-up appears in the corner of
   the screen with the stock, entry, stop loss and target. A stock that is
-  not in F&O says [Nifty 500] after its name (it has no lot size).
+  not in F&O says [Nifty 500] after its name (it has no lot size), or [NSE]
+  if it is in neither list.
 - Double-clicking "MACD Monitor.exe" again just reopens the dashboard.
 
 TO STOP IT
@@ -40,6 +45,13 @@ IF SOMETHING LOOKS WRONG
 - Settings, alert history and the log (monitor.log) are in:
   %LOCALAPPDATA%\MACD Monitor
   (paste that into the File Explorer address bar)
+- If the computer feels slow, you can turn the NSE tab off: click "Quit
+  app", open config.json in that folder with Notepad, change
+    "nse_universe": true
+  to
+    "nse_universe": false
+  save, and start the app again. It then works exactly like before (F&O
+  and Nifty 500 only).
 
 This is a rule-based scanner for research, not investment advice.
 Check the chart on your own trading platform before placing an order.

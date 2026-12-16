@@ -2,7 +2,9 @@
  * The dashboard's HTTP server.
  *
  *   GET  /             the dashboard (one self-contained HTML page)
- *   GET  /api/state    the latest snapshot as JSON (gzipped when the client accepts it)
+ *   GET  /api/state    the latest snapshot as JSON (gzipped when the client accepts it);
+ *                      ?u=fno|n500|nse limits the stocks and sector board to one universe;
+ *                      ?part=screened gives the NSE stocks excluded from daily data alone
  *   GET  /healthz      "ok" (no password; used by hosting health checks)
  *   POST /api/quit     desktop app only: stop the app
  *   POST /api/autostart {on}  desktop app only (Windows): start at login
@@ -14,16 +16,16 @@
 import { timingSafeEqual } from 'node:crypto';
 
 const noStore = { 'Cache-Control': 'no-store' };
-/** Gzips each new snapshot once; every poll in between reuses the bytes. */
+/** Gzips each new snapshot once per universe; every poll in between reuses the bytes. */
 function snapshotGzipper() {
-  let source = null;
-  let bytes = null;
-  return (text) => {
-    if (text !== source) {
-      source = text;
-      bytes = Bun.gzipSync(Buffer.from(text));
+  const cache = new Map(); // universe -> { source, bytes }
+  return (key, text) => {
+    let entry = cache.get(key);
+    if (entry?.source !== text) {
+      entry = { source: text, bytes: Bun.gzipSync(Buffer.from(text)) };
+      cache.set(key, entry);
     }
-    return bytes;
+    return entry.bytes;
   };
 }
 
@@ -42,7 +44,7 @@ function passwordMatches(header, password) {
  * @param {string} options.host
  * @param {number} options.port
  * @param {string} options.html
- * @param {() => string} options.snapshot
+ * @param {(universe: string, part: string) => string} options.snapshot the snapshot JSON, for one universe or ('') all
  * @param {string} [options.password]
  * @param {{quit?: () => void, setAutostart?: (on:boolean) => boolean|null}} [options.desktop]
  */
@@ -52,7 +54,8 @@ export function startServer({ host, port, html, snapshot, password, desktop = {}
     hostname: host,
     port,
     async fetch(req) {
-      const { pathname } = new URL(req.url);
+      const url = new URL(req.url);
+      const { pathname } = url;
       if (pathname === '/healthz') return new Response('ok');
 
       if (password && !passwordMatches(req.headers.get('authorization'), password)) {
@@ -64,8 +67,11 @@ export function startServer({ host, port, html, snapshot, password, desktop = {}
       }
       if (req.method === 'GET' && pathname === '/api/state') {
         const headers = { 'Content-Type': 'application/json', Vary: 'Accept-Encoding', ...noStore };
-        if (!/\bgzip\b/.test(req.headers.get('accept-encoding') || '')) return new Response(snapshot(), { headers });
-        return new Response(gzip(snapshot()), { headers: { ...headers, 'Content-Encoding': 'gzip' } });
+        const clean = (name) => (url.searchParams.get(name) || '').replace(/[^a-z0-9]/g, '').slice(0, 10);
+        const [universe, part] = [clean('u'), clean('part')];
+        const text = snapshot(universe, part);
+        if (!/\bgzip\b/.test(req.headers.get('accept-encoding') || '')) return new Response(text, { headers });
+        return new Response(gzip(`${universe}|${part}`, text), { headers: { ...headers, 'Content-Encoding': 'gzip' } });
       }
 
       if (req.method === 'POST' && pathname.startsWith('/api/')) {

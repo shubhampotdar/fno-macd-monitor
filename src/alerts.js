@@ -8,13 +8,14 @@
  *  - Only tradeable setups (High conviction / Medium risk, workable stop) notify;
  *    weaker ones are recorded quietly.
  *  - One notification per stock and side, naming every band it qualified for.
- *  - A stock in both the F&O list and the Nifty 500 alerts once; a stock that is only
- *    in the Nifty 500 is tagged "Nifty 500" so it is never mistaken for an F&O setup.
+ *  - A stock in several lists (F&O, Nifty 500, NSE) alerts once. A stock outside F&O is
+ *    tagged "Nifty 500", or "NSE" when it is in neither list, so it is never mistaken
+ *    for an F&O setup.
  *  - An alert whose crossover no longer qualifies is marked 'faded'.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { SIDES, bandsFor } from './config.js';
-import { UNIVERSES, inUniverse } from './universe.js';
+import { UNIVERSES, primaryUniverse } from './universe.js';
 
 /**
  * Alert identity. Bullish keys keep their original format so older alert logs still match.
@@ -23,8 +24,14 @@ import { UNIVERSES, inUniverse } from './universe.js';
 const keyPrefix = (side, bandId, sym) => (side === 'bull' ? `${bandId}|${sym}|` : `bear|${bandId}|${sym}|`);
 const alertKey = (side, bandId, result) => keyPrefix(side, bandId, result.sym) + result.sides[side].cross_t;
 
-/** "Nifty 500" for a stock outside the F&O list, else null. Results without `universes` are F&O. */
-export const universeTag = (result) => (inUniverse(result, 'fno') ? null : UNIVERSES.n500.label);
+/**
+ * null for an F&O stock, "Nifty 500" for a Nifty 500 stock outside F&O, "NSE" for any
+ * other NSE stock. Results without `universes` are F&O (v4 data).
+ */
+export const universeTag = (result) => {
+  const primary = primaryUniverse(result);
+  return primary === 'fno' ? null : UNIVERSES[primary].label;
+};
 
 export class AlertBook {
   /**

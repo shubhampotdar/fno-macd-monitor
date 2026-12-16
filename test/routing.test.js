@@ -29,6 +29,28 @@ describe('dashboard routing', () => {
     expect(parseHash('#n500/nonsense')).toEqual({ uni: 'n500', view: 'signals' });
   });
 
+  test('the nse/ prefix opens the NSE universe', () => {
+    expect(parseHash('#nse')).toEqual({ uni: 'nse', view: 'signals' });
+    expect(parseHash('#nse/bull')).toEqual({ uni: 'nse', view: 'signals', side: 'bull' });
+    expect(parseHash('#nse/bear-pct3')).toEqual({ uni: 'nse', view: 'signals', side: 'bear', band: 'pct3' });
+    expect(parseHash('#nse/sectors')).toEqual({ uni: 'nse', view: 'sectors', sector: null });
+    expect(parseHash('#nse/sectors/Unclassified')).toEqual({ uni: 'nse', view: 'sectors', sector: 'Unclassified' });
+    expect(parseHash('#nse/tech')).toEqual({ uni: 'nse', view: 'tech' });
+    expect(parseHash('#nse/nonsense')).toEqual({ uni: 'nse', view: 'signals' });
+    expect(parseHash('#nsefoo')).toBeNull();
+  });
+
+  test('hashFor writes NSE links with the nse/ prefix and round-trips', () => {
+    expect(hashFor({ uni: 'nse', view: 'signals' })).toBe('#nse');
+    expect(hashFor({ uni: 'nse', view: 'signals', side: 'bear', band: 'wide' })).toBe('#nse/bear-wide');
+    expect(hashFor({ uni: 'nse', view: 'sectors', sector: 'IT Services' })).toBe('#nse/sectors/IT%20Services');
+    const routes = [
+      { uni: 'nse', view: 'tech' }, { uni: 'nse', view: 'sectors', sector: null },
+      { uni: 'nse', view: 'sectors', sector: 'Software & ER&D' }, { uni: 'nse', view: 'signals', side: 'bull', band: 'pct05' },
+    ];
+    for (const route of routes) expect(parseHash(hashFor(route))).toEqual(route);
+  });
+
   test('an empty or unknown hash gives null, so the page falls back to the last view', () => {
     expect(parseHash('')).toBeNull();
     expect(parseHash('#')).toBeNull();

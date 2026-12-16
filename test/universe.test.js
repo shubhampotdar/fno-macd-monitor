@@ -50,7 +50,7 @@ describe('mergeUniverses', () => {
 
   test('counts per universe', () => {
     expect(universeCounts(merged)).toEqual({ fno: 3, n500: 3 });
-    expect(UNIVERSE_IDS).toEqual(['fno', 'n500']);
+    expect(UNIVERSE_IDS).toEqual(['fno', 'n500', 'nse']);
   });
 });
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Docs:** [docs/maintaining.md](docs/maintaining.md) with a map of the code, data
+  sources, how to run a second copy safely, the release checklist and known issues.
+- **Known issue:** several copies of the app on one computer share one connection and
+  get rate-limited by the data source (HTTP 429), which can stretch the morning history
+  download from minutes to about half an hour. Run one copy per computer.
+
 ## 6.0.0 — 2026-12-15
 
 - **NSE.** A third stock universe: every NSE equity in the regular EQ series (about

@@ -226,7 +226,7 @@ data/              bundled F&O, Nifty 500, NSE equity and sector lists, used if 
 scripts/           release build, macOS install, refresh-sectors.js, refresh-nifty500.js and refresh-nse.js (regenerate data/)
 deploy/            Dockerfile and Fly.io config
 test/              unit tests with synthetic market data
-docs/              strategy, screening prompts, screenshots
+docs/              strategy, maintainer notes, screening prompts, screenshots
 ```
 
 ## Testing
@@ -272,7 +272,8 @@ bash scripts/build.sh
 
 This runs the tests, then cross-compiles standalone apps for Windows, macOS (Apple
 Silicon and Intel) and Linux into `dist/`. Attach those zips to a GitHub Release; they
-are too large to commit.
+are too large to commit. The full release checklist, data sources and known issues are
+in [docs/maintaining.md](docs/maintaining.md).
 
 ## Data and limits
 
